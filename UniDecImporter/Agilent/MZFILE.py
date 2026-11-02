@@ -17,7 +17,18 @@ except ImportError as error:  # pragma: no cover - exercised on Windows without 
     raise ImportError("Agilent support requires the 'vendor' or 'agilent' extra (pythonnet)") from error
 
 
-SDK_DIR = Path(os.environ.get("AGILENT_DA_SDK_DIR", Path(__file__).parent))
+def _default_sdk_dir() -> Path:
+    """Use AGILENT_DA_SDK_DIR, else the private repo ``vendor/Agilent`` folder, else this package."""
+    configured = os.environ.get("AGILENT_DA_SDK_DIR")
+    if configured:
+        return Path(configured)
+    vendor_dir = Path(__file__).resolve().parents[2] / "vendor" / "Agilent"
+    if any(vendor_dir.glob("*.dll")):
+        return vendor_dir
+    return Path(__file__).parent
+
+
+SDK_DIR = _default_sdk_dir()
 ASSEMBLIES = ("MassSpecDataReader", "BaseCommon", "BaseDataAccess", "MIDAC", "agtsampleinforw")
 
 for assembly in ASSEMBLIES:

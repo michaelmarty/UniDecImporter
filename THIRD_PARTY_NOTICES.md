@@ -30,7 +30,7 @@ All rights reserved.
 Waters' MassLynx SDK EULA prohibits redistribution. Consequently,
 `MassLynxRaw.dll`, `cdt.dll`, and the import library are **not included in wheels
 or source distributions**. The EULA supplied with the original SDK is retained at
-`UniDecImporter/Waters/Waters_MassLynxSDK_EULA.txt`.
+`vendor/Waters/Waters_MassLynxSDK_EULA.txt`.
 
 Users must obtain their own licensed SDK and set `MASSLYNX_RAW_DLL` to the full
 path of `MassLynxRaw.dll`.

@@ -58,7 +58,6 @@ include = ["UniDecImporter*"]
 
 [tool.setuptools.package-data]
 "UniDecImporter.Thermo" = ["RawFileReaderLicense.doc", "*.dll"]
-"UniDecImporter.Waters" = ["Waters_MassLynxSDK_EULA.txt"]
 
 [tool.setuptools.exclude-package-data]
 "UniDecImporter.Waters" = ["*.dll", "*.lib"]

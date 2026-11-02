@@ -64,7 +64,8 @@ The four Thermo RawFileReader assemblies are bundled under their separate propri
 terms. Waters and Agilent SDK licenses do not permit this project to redistribute those
 binaries, so users must obtain them separately. Set `THERMO_RAW_FILE_READER_DIR` to
 override the bundled Thermo assembly directory, `MASSLYNX_RAW_DLL` to a licensed Waters
-DLL, or `AGILENT_DA_SDK_DIR` to a licensed Agilent Data Access assembly directory.
+DLL, or `AGILENT_DA_SDK_DIR` to a licensed Agilent Data Access assembly directory. When unset, the Waters and Agilent readers look in the git-ignored
+`vendor\Waters` and `vendor\Agilent` folders of a source checkout first.
 Unsupported platforms and missing runtimes raise `VendorReaderUnavailableError` with an
 actionable message.
 
@@ -193,6 +194,12 @@ See the [documentation](https://michaelmarty.github.io/UniDecImporter/),
 for full details.
 
 ## Change Log
+
+### Version 1.0.6
+
+Added in some additional testing scripts.
+
+Created a vendors folder for DLLs from the vendors. You can add your DLLs here if you have them. You may need to unblock them to get it to work. Sciex and Bruker are provided for future testing but are not implemented.
 
 ### Version 1.0.5
 

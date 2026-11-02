@@ -8,6 +8,18 @@ import os
 from enum import IntEnum
 
 
+def _default_dll_path():
+    """Use MASSLYNX_RAW_DLL, else the private repo ``vendor/Waters`` folder, else this package."""
+    configured = os.environ.get("MASSLYNX_RAW_DLL")
+    if configured:
+        return configured
+    package_dir = os.path.dirname(os.path.abspath(__file__))
+    vendor_dll = os.path.join(os.path.dirname(os.path.dirname(package_dir)), "vendor", "Waters", "MassLynxRaw.dll")
+    if os.path.isfile(vendor_dll):
+        return vendor_dll
+    return os.path.join(package_dir, "MassLynxRaw.dll")
+
+
 class MassLynxBaseType(IntEnum):
     SCAN = 1
     INFO = 2
@@ -224,7 +236,7 @@ class MassLynxRawReader(object):
     version = '1.0'  # class variable
 
     pathtofile = os.path.dirname(os.path.abspath(__file__))
-    path = os.environ.get("MASSLYNX_RAW_DLL", os.path.join(pathtofile, "MassLynxRaw.dll"))
+    path = _default_dll_path()
     # massLynxDll = ctypes.cdll.LoadLibrary(path)
     # Note: For some reason, you need sometimes need to change working directory into this to get things to work
     # I put in code to switch back the original directory after to avoid messing things up
@@ -367,7 +379,7 @@ class MassLynxRawProcessor(object):
     version = '1.0'  # class variable
 
     pathtofile = os.path.dirname(os.path.abspath(__file__))
-    path = os.environ.get("MASSLYNX_RAW_DLL", os.path.join(pathtofile, "MassLynxRaw.dll"))
+    path = _default_dll_path()
     # massLynxDll = ctypes.cdll.LoadLibrary(path)
     # Note: For some reason, you nee sometimes need to change working directory into this to get things to work
     # I put in code to switch back the original directory after to avoid messing things up
