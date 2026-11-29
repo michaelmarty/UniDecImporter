@@ -2,13 +2,10 @@
 
 from copy import deepcopy
 import numpy as np
-from .. import ImportTools as ud
-import xml.etree.ElementTree as ET
 import time
 from pyteomics import mzxml
 
 from ..Importer import Importer
-from ..ImportTools import get_resolution
 
 
 def get_data_from_spectrum(spectrum, threshold=-1):
@@ -86,62 +83,21 @@ class MZXMLImporter(Importer):
 
     def avg_safe(self, scan_range=None, time_range=None, sum_mode=False):
         """Stream and merge selected scans without caching the complete run."""
-        scan_range = self.scan_range_from_inputs(scan_range, time_range)
+        return self._avg_stream(scan_range, time_range, sum_mode)
 
-        self.msrun.reset()
-        spec = self.msrun.get_by_id(str(scan_range[0]))
-        data = get_data_from_spectrum(spec)
-        resolution = get_resolution(data)
-        axis = ud.nonlinear_axis(np.amin(data[:, 0]), np.amax(data[:, 0]), resolution)
-        template = np.transpose([axis, np.zeros_like(axis)])
-        # print("Length merge axis:", len(template))
-        newdat = ud.mergedata(template, data)
-        template[:, 1] += newdat[:, 1]
-        count = 1
+    _open_scan_array = staticmethod(get_data_from_spectrum)
 
-        # Get other data points
-        index = 0
-        while index <= scan_range[1] - scan_range[0]:
-            try:
-                spec = next(self.msrun)
-            except:
-                break
-            index += 1
-            s = int(spec['num'])
-            if s in self.scans:
-                if scan_range[0] < s <= scan_range[1]:
-                    data = get_data_from_spectrum(spec)
-                    newdat = ud.mergedata(template, data)
-                    template[:, 1] += newdat[:, 1]
-                    count += 1
-                elif s <= scan_range[0]:
-                    pass
-                else:
-                    break
+    def _iter_spectra(self):
         self.msrun.reset()
-        if not sum_mode:
-            template[:, 1] /= count
-        return template
+        try:
+            for spectrum in self.msrun:
+                yield int(spectrum["num"]), spectrum
+        finally:
+            self.msrun.reset()
 
     def get_all_scans(self, threshold=-1):
         """Load all readable scans, optionally filtering by intensity."""
-        newtimes = []
-        newids = []
-        self.data = []
-        self.msrun.reset()
-        for i, s in enumerate(self.scans):
-            try:
-                impdat = get_data_from_spectrum(next(self.msrun), threshold=threshold)
-                self.data.append(impdat)
-                newtimes.append(self.times[i])
-                newids.append(s)
-            except Exception as e:
-                print("mzXML import error")
-                print(e)
-        self.times = np.array(newtimes)
-        self.scans = np.array(newids)
-        return self.data
-
+        return self._load_open_scans(threshold)
 
     def get_avg_scan(self, scan_range=None, time_range=None, sum_mode=False):
         """
@@ -151,7 +107,7 @@ class MZXMLImporter(Importer):
         if self.filesize > 1e9 and self.data is None:
             data = self.avg_safe(scan_range, time_range, sum_mode=sum_mode)
         else:
-            data = self.avg_fast(scan_range, time_range, sum_mode=sum_mode)
+            data = self._avg_open_cached(scan_range, time_range, sum_mode)
         return data
 
     def get_tic(self):
@@ -171,14 +127,11 @@ class MZXMLImporter(Importer):
         return ticdat
 
     def get_polarity(self, scan=None):
-        """Read and return the polarity declared by the first mzXML scan."""
-        tree = ET.parse(self._file_path)
-        root = tree.getroot()
-        polarity = None
-        scans = [element for element in root.iter() if element.tag.rsplit('}', 1)[-1] == 'scan']
-        if scans:
-            # Extract the polarity attribute from the scan element
-            polarity = scans[0].attrib.get('polarity', None)
+        """Return the selected scan's polarity, defaulting to the first scan."""
+        if scan is None or scan == -1:
+            scans, _ = getattr(self, "_open_scan_metadata", (self.scans, self.times))
+            scan = scans[0]
+        polarity = self.msrun.get_by_id(str(scan)).get("polarity")
         if polarity == '+':
             print("Polarity: Positive")
             return "Positive"

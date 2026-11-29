@@ -4,6 +4,7 @@ import time
 import os
 import numpy as np
 from . import ImportTools as ud
+from contextlib import closing
 from copy import deepcopy
 from .ImportTools import merge_spectra, merge_im_spectra, IndexedFile, IndexedScan
 class Importer:
@@ -260,6 +261,9 @@ class Importer:
         else:
             print("Getting all scans, length:", len(self.scans))
 
+        return self._average_cached(data, sum_mode)
+
+    def _average_cached(self, data, sum_mode):
         if data is None or ud.isempty(data):
             print("Error: Empty Data Object")
             return None
@@ -276,6 +280,95 @@ class Importer:
             data = data[0]
 
         return data
+
+    def _open_scan_selection(self, scan_range, time_range):
+        if time_range is not None:
+            scans, times = getattr(self, "_open_scan_metadata", (self.scans, self.times))
+            start = scans[ud.nearestunsorted(times, time_range[0])]
+            end = scans[ud.nearestunsorted(times, time_range[1])] if time_range[1] > time_range[0] else start
+        elif scan_range is not None and scan_range[0] <= scan_range[1]:
+            start, end = scan_range
+        else:
+            start, end = self.scan_range_from_inputs(scan_range)
+        return set(self.scans[(self.scans >= start) & (self.scans <= end)])
+
+    def _read_open_scans(self, selected, threshold=-1):
+        """Yield selected scan IDs with their decoded data, skipping unavailable scans."""
+        remaining = selected.copy()
+        if not remaining:
+            return
+        with closing(self._iter_spectra()) as spectra:
+            for scan_id, spectrum in spectra:
+                if scan_id not in remaining:
+                    continue
+                remaining.remove(scan_id)
+                try:
+                    data = self._open_scan_array(spectrum, threshold=threshold)
+                except Exception as error:
+                    print(f"Failed to load scan {scan_id}: {error}")
+                else:
+                    yield scan_id, data
+                if not remaining:
+                    break
+
+    def _load_open_scans(self, threshold):
+        """Cache decoded spectra and keep their IDs, times, and MS levels aligned."""
+        positions = {scan_id: index for index, scan_id in enumerate(self.scans)}
+        data = []
+        indices = []
+        for scan_id, spectrum in self._read_open_scans(set(positions), threshold):
+            indices.append(positions[scan_id])
+            data.append(spectrum)
+        if len(indices) < len(self.scans) and not hasattr(self, "_open_scan_metadata"):
+            # Resolve retention times against the original index even after a scan is dropped.
+            self._open_scan_metadata = self.scans, self.times
+        self.scans = self.scans[indices]
+        self.times = self.times[indices]
+        self.levels = self.levels[indices]
+        self.data = data
+        return self.data
+
+    def _avg_open_cached(self, scan_range, time_range, sum_mode):
+        if not len(self.scans):
+            return None
+        selected = self._open_scan_selection(scan_range, time_range)
+        if not selected:
+            return None
+        if self.data is None:
+            self.get_all_scans()
+        data = [scan for scan_id, scan in zip(self.scans, self.data) if scan_id in selected]
+        return self._average_cached(deepcopy(data), sum_mode)
+
+    def _avg_stream(self, scan_range, time_range, sum_mode):
+        """Build the cached merge grid in one pass, then accumulate it in a second pass."""
+        selected = self._open_scan_selection(scan_range, time_range)
+        longest = np.empty((0, 2))
+        start, end = np.inf, -np.inf
+        read_count = 0
+        nonempty_count = 0
+        for _, data in self._read_open_scans(selected):
+            read_count += 1
+            if not len(data):
+                continue
+            nonempty_count += 1
+            start = np.minimum(start, np.min(data[:, 0]))
+            end = np.maximum(end, np.max(data[:, 0]))
+            if len(data) > len(longest):
+                longest = data
+
+        if nonempty_count == 0:
+            return None
+        if read_count == 1:
+            return longest
+
+        axis = ud._spectrum_merge_axis(start, end, longest)
+        template = np.column_stack((axis, np.zeros_like(axis)))
+        for _, data in self._read_open_scans(selected):
+            if len(data) > 2:
+                template[:, 1] += ud.mergedata(template, data)[:, 1]
+        if not sum_mode:
+            template[:, 1] /= nonempty_count
+        return template
 
     def get_cdms_data(self, scan_range=None):
         """Return CD-MS events as m/z, intensity, scan, inverse-time, and time columns."""

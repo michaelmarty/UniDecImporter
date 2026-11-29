@@ -198,10 +198,24 @@ def get_longest_index(datalist):
     lengths = [len(x) for x in datalist]
     return np.argmax(lengths)
 
+
+def _spectrum_merge_axis(start, end, reference):
+    """Build a shared m/z grid using the longest selected spectrum's resolution."""
+    resolution = get_resolution(reference) if len(reference) >= 2 else 0
+    if resolution < 0:
+        print("ERROR with auto resolution:", resolution)
+        print("Using ABS")
+        resolution = np.abs(resolution)
+    elif resolution == 0:
+        print("ERROR, resolution is 0, using 20000.")
+        resolution = 20000
+    return nonlinear_axis(start, end, resolution)
+
+
 def merge_spectra(datalist, mzbins=None, type="Integrate"):
     """
     Merge together a list of data.
-    Interpolates each data set in the list to a new nonlinear axis with the median resolution of the first element.
+    Interpolates each data set in the list to a new nonlinear axis with the median resolution of the longest spectrum.
     Optionally, allows mzbins to create a linear axis with each point spaced by mzbins.
     Then, adds the interpolated data together to get the merged data.
     :param datalist: M x N x 2 list of data sets
@@ -226,16 +240,8 @@ def merge_spectra(datalist, mzbins=None, type="Integrate"):
     # Otherwise, create a dummy axis with the specified m/z bin size.
 
     if mzbins is None or float(mzbins) == 0:
-        resolution = get_resolution(datalist[maxlenpos])
-        if resolution < 0:
-            print("ERROR with auto resolution:", resolution, maxlenpos, datalist[maxlenpos])
-            print("Using ABS")
-            resolution = np.abs(resolution)
-        elif resolution == 0:
-            print("ERROR, resolution is 0, using 20000.", maxlenpos, datalist[maxlenpos])
-            resolution = 20000
-
-        axis = nonlinear_axis(np.amin(concat[:, 0]), np.amax(concat[:, 0]), resolution)
+        axis = _spectrum_merge_axis(np.amin(concat[:, 0]), np.amax(concat[:, 0]),
+                                    datalist[maxlenpos])
     else:
         if float(mzbins) < 0:
             raise ValueError("mzbins must be non-negative")

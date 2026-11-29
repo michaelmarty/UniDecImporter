@@ -9,7 +9,6 @@ import pymzml
 from pymzml.utils.utils import index_gzip
 import pymzml.obo
 from ..Importer import Importer
-from ..ImportTools import get_resolution
 import re
 
 __author__ = 'Michael.Marty'
@@ -79,10 +78,9 @@ def get_inj_time(spectrum):
     for child in element.iter():
         if 'name' in child.attrib:
             if child.attrib['name'] == 'ion injection time':
-                it = child.attrib['value']
                 try:
-                    it = float(it)
-                except:
+                    it = float(child.attrib['value'])
+                except (KeyError, ValueError):
                     it = 1
     return it
 
@@ -230,40 +228,17 @@ class MZMLImporter(Importer):
     #This is the merging function
     def avg_safe(self, scan_range=None, time_range=None, sum_mode=False):
         """Stream and merge selected scans without caching the complete run."""
-        scan_range = self.scan_range_from_inputs(scan_range, time_range)
+        return self._avg_stream(scan_range, time_range, sum_mode)
 
-        self.reset_reader()
-        # Get first data point and interpolate it to match template axis
-        data = get_data_from_spectrum(self.msrun[scan_range[0]])
-        resolution = get_resolution(data)
-        axis = ud.nonlinear_axis(np.amin(data[:, 0]), np.amax(data[:, 0]), resolution)
-        template = np.transpose([axis, np.zeros_like(axis)])
-        newdat = ud.mergedata(template, data)
-        template[:, 1] += newdat[:, 1]
-        count = 1
+    _open_scan_array = staticmethod(get_data_from_spectrum)
 
-        # Get other data points
-        index = 0
-        while index <= scan_range[1] - scan_range[0]:
-            try:
-                spec = self.msrun.next()
-            except:
-                break
-            index += 1
-            if spec.ID in self.scans:
-                if scan_range[0] < spec.ID <= scan_range[1]:
-                    data = get_data_from_spectrum(spec)
-                    newdat = ud.mergedata(template, data)
-                    template[:, 1] += newdat[:, 1]
-                    count += 1
-                elif spec.ID <= scan_range[0]:
-                    pass
-                else:
-                    break
+    def _iter_spectra(self):
         self.reset_reader()
-        if not sum_mode:
-            template[:, 1] /= count
-        return template
+        try:
+            for spectrum in self.msrun:
+                yield spectrum.ID, spectrum
+        finally:
+            self.reset_reader()
 
     def reset_reader(self):
         """Reopen the pymzML reader at the beginning of the source."""
@@ -272,24 +247,7 @@ class MZMLImporter(Importer):
 
     def get_all_scans(self, threshold=-1):
         """Load all readable spectra, optionally filtering by intensity."""
-        self.reset_reader()
-        newtimes = []
-        newids = []
-        self.data = []
-        for n, spec in enumerate(self.msrun):
-            # print("Processing scan:", spec.ID)
-            if spec.ID in self.scans:
-                try:
-                    impdat = get_data_from_spectrum(spec, threshold=threshold)
-                    self.data.append(impdat)
-                    newtimes.append(self.times[n])
-                    newids.append(spec.ID)
-                except Exception as e:
-                    print("Failed to get all scans:", e)
-        self.times = np.array(newtimes)
-        self.scans = np.array(newids)
-        self.reset_reader()
-        return self.data
+        return self._load_open_scans(threshold)
 
     def get_avg_scan(self, scan_range=None, time_range=None, sum_mode=False):
         """
@@ -300,7 +258,7 @@ class MZMLImporter(Importer):
         if self.filesize > 1e9 and self.data is None:
             data = self.avg_safe(scan_range, time_range, sum_mode=sum_mode)
         else:
-            data = self.avg_fast(scan_range, time_range, sum_mode=sum_mode)
+            data = self._avg_open_cached(scan_range, time_range, sum_mode)
         print("Import Time:", time.perf_counter() - starttime)
         return data
 
@@ -309,8 +267,11 @@ class MZMLImporter(Importer):
         try:
             tic = self.msrun["TIC"]
             ticdat = np.transpose([tic.time, tic.i])
-            if len(ticdat) != len(self.scans):
-                print("TIC wrong size. Likely extra non-MS scans", len(ticdat), len(self.scans))
+            # Decoding failures can shrink the scan cache to the length of an invalid TIC.
+            indexed_scans, _ = getattr(self, "_open_scan_metadata", (self.scans, self.times))
+            if len(ticdat) != len(indexed_scans) or len(ticdat) != len(self.scans):
+                print("TIC size does not match the indexed and readable scan counts:",
+                      len(ticdat), len(indexed_scans), len(self.scans))
                 raise Exception
             if not np.isclose(ticdat[-1,0],  self.times[-1]):
                 print("TIC end time not equal to scan end time")
@@ -384,10 +345,9 @@ class MZMLImporter(Importer):
         self.reset_reader()
         return self.immsdata
 
-    # grab pol info from single scan. Similar to old impl but use direct idxing
-    def get_polarity(self, scan=1):
-        """Inspect one scan and return its positive or negative polarity."""
-        if scan == -1:
+    def get_polarity(self, scan=None):
+        """Return the selected spectrum's polarity, defaulting to the first scan."""
+        if scan is None or scan == -1:
             scan = self.scans[0]
         # Directly access the scan at the provided index
         try:
@@ -402,19 +362,11 @@ class MZMLImporter(Importer):
                 print("Error getting scan", scan, e)
                 print("Defaulting to positive polarity")
                 return "Positive"  # Default to positive if error occurs
-        # to string gets the raw byte xml format of the scan
-        comp = ""
-        xml = spec.to_string()
-        # convert the byte xml to a string
-        for i in xml:
-            comp += chr(i)
-        # if we want to look at the raw xml data
-        # look for the string telling us what polarity is
-        if "negative scan" in comp:
+        if spec.element.find('./{*}cvParam[@accession="MS:1000129"]') is not None:
             print("Polarity: Negative")
             self.polarity = "Negative"
             return "Negative"
-        if "positive scan" in comp:
+        if spec.element.find('./{*}cvParam[@accession="MS:1000130"]') is not None:
             print("Polarity: Positive")
             self.polarity = "Positive"
             return "Positive"
@@ -422,16 +374,30 @@ class MZMLImporter(Importer):
 
 
     def get_isolation_mz_width(self, s):
-        """Return precursor isolation m/z and the nominal isolation width."""
+        """Return the first precursor m/z and full isolation width, defaulting to 3 m/z."""
         scan = self._get_spectrum(s)
-        precursors = scan.selected_precursors
-        if len(precursors) == 0:
+        precursor = scan.element.find("./{*}precursorList/{*}precursor")
+        if precursor is None:
             return None, None
-        else:
-            precursor = precursors[0]
-            mz = precursor['mz']
+
+        selected_ion = precursor.find(
+            "./{*}selectedIonList/{*}selectedIon/{*}cvParam[@accession='MS:1000744']"
+        )
+        window = {
+            param.get("accession"): param.get("value", "")
+            for param in precursor.findall("./{*}isolationWindow/{*}cvParam")
+        }
+        selected_mz = selected_ion.get("value") if selected_ion is not None else None
+        try:
+            mz = float(selected_mz or window.get("MS:1000827", ""))
+        except ValueError:
+            return None, None
+
+        try:
+            width = float(window["MS:1000828"]) + float(window["MS:1000829"])
+        except (KeyError, ValueError):
             width = 3
-            return mz, width
+        return mz, width
 
     def get_cdms_data(self, scan_range=None):
         """Return peaks as five-column CD-MS events with injection correction."""
