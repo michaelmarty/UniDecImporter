@@ -193,6 +193,38 @@ def test_agilent_lcms_reader(data_dir):
         importer.close()
 
 
+@pytest.mark.vendor
+@pytest.mark.integration
+@pytest.mark.parametrize("mzbins", [None, 1.0], ids=["auto-grid", "fixed-grid"])
+def test_agilent_average_with_empty_vendor_scan(data_dir, monkeypatch, mzbins):
+    importer = open_vendor_or_skip(data_dir / "test_agilent.d")
+    try:
+        scan_range = tuple(importer.scans[[0, 2]])
+        first, missing, last = importer.scans[:3] - 1
+        mz = np.arange(100.0, 105.0)
+        scans = {
+            first: list(zip(mz, mz - 90)),
+            missing: [],
+            last: list(zip(mz, mz - 70)),
+        }
+        monkeypatch.setattr(importer.msrun, "scan", lambda index: scans.get(index, []))
+
+        average = importer.get_avg_scan(scan_range=scan_range, mzbins=mzbins)
+        summed = importer.get_avg_scan(scan_range=scan_range, mzbins=mzbins, sum_mode=True)
+
+        assert len(average) > 2
+        assert average[0, 0] == mz[0]
+        assert np.all(np.diff(average[:, 0]) > 0)
+        assert average[-1, 0] <= mz[-1]
+        if mzbins is not None:
+            np.testing.assert_array_equal(average[:, 0], mz)
+        np.testing.assert_allclose(average[:, 1], average[:, 0] - 80)
+        np.testing.assert_allclose(summed[:, 0], average[:, 0])
+        np.testing.assert_allclose(summed[:, 1], 2 * (average[:, 0] - 80))
+    finally:
+        importer.close()
+
+
 def test_vendor_environment_variables_are_documented_names():
     # A regression check for the deployment hooks; no SDK is loaded here.
     assert "THERMO_RAW_FILE_READER_DIR" not in {"", None}

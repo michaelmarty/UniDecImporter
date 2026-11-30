@@ -400,31 +400,25 @@ class MZMLImporter(Importer):
         return mz, width
 
     def get_cdms_data(self, scan_range=None):
-        """Return peaks as five-column CD-MS events with injection correction."""
+        """Return injection-corrected CD-MS events for an inclusive scan range."""
         raw_dat = self.get_all_scans(threshold=0)
+        if not raw_dat:
+            return np.empty((0, 5))
 
-        it = 1. / self.get_inj_time_array()
-        mz = np.concatenate([d[:, 0] for d in raw_dat])
-        scans = np.concatenate([self.scans[i] * np.ones(len(raw_dat[i])) for i, d in enumerate(raw_dat)])
-        try:
-            intensity = np.concatenate([d[:, 1] * it[i] / 1000. for i, d in enumerate(raw_dat)])
-        except Exception as e:
-            print("Mark1:", e, it)
-            intensity = np.concatenate([d[:, 1] for i, d in enumerate(raw_dat)])
+        indices = np.arange(len(raw_dat))
+        if scan_range is not None:
+            selected = self._open_scan_selection(scan_range, None)
+            indices = [i for i, scan in enumerate(self.scans) if scan in selected]
+            if not indices:
+                return np.empty((0, 5))
 
-        try:
-            it = np.concatenate([it * np.ones(len(raw_dat[i])) for i, it in enumerate(it)])
-        except Exception as e:
-            print("Error with injection time correction:", e)
-
-        try:
-            times = np.concatenate([self.times[i] * np.ones(len(raw_dat[i])) for i, d in enumerate(raw_dat)])
-        except Exception as e:
-            print("Error with Times:", e)
-            times = np.zeros_like(mz) - 1
-
-        data_array = np.transpose([mz, intensity, scans, it, times])
-        return data_array
+        peaks = np.concatenate([raw_dat[i] for i in indices])
+        counts = [len(raw_dat[i]) for i in indices]
+        scans = np.repeat(self.scans[indices], counts)
+        it = np.repeat(1. / self.get_inj_time_array()[indices], counts)
+        times = np.repeat(self.times[indices], counts)
+        intensity = peaks[:, 1] * it / 1000.
+        return np.column_stack((peaks[:, 0], intensity, scans, it, times))
 
 
     def close(self):

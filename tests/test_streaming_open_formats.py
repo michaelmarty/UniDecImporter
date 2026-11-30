@@ -405,6 +405,31 @@ def test_mzml_missing_injection_time(tmp_path, injection_param):
 
 
 @pytest.mark.parametrize(
+    "scan_range, expected",
+    [
+        pytest.param((4, 7), [[110, 2, 4, 0.25, 4], [120, 3, 4, 0.25, 4], [130, 5, 7, 0.125, 7]],
+                     id="inclusive-bounds"),
+        pytest.param((5, 6), np.empty((0, 5)), id="gap-between-scans"),
+    ],
+)
+def test_mzml_cdms_scan_range(tmp_path, scan_range, expected):
+    injection = (
+        '<cvParam accession="MS:1000927" name="ion injection time" value="{}" '
+        'unitAccession="UO:0000028" unitName="millisecond"/>'
+    )
+    path = write_run(tmp_path / "cdms-selection.mzML", [
+        (2, [100], [1000], injection.format(1)),
+        (4, [110, 120, 125], [8000, 12000, 0], injection.format(4)),
+        (7, [130], [40000], injection.format(8)),
+        (9, [140], [16000], injection.format(16)),
+    ])
+
+    with get_importer(path) as importer:
+        np.testing.assert_allclose(importer.get_cdms_data(scan_range), expected)
+        np.testing.assert_array_equal(importer.get_cdms_data()[:, 2], [2, 4, 4, 7, 9])
+
+
+@pytest.mark.parametrize(
     "selected_mz, target_mz, lower, upper, expected",
     [
         pytest.param(500.25, 500.5, 0.75, 1.5, (500.25, 2.25), id="asymmetric-window"),
@@ -487,3 +512,43 @@ def test_scan_polarity(tmp_path, extension, polarities):
             assert importer.get_polarity(9) is None
 
     assert get_polarity(path) == (polarities[0] or "Positive")
+
+
+def test_mzml_polarity_retries_second_scan(tmp_path, monkeypatch):
+    metadata = '<cvParam accession="MS:1000129" name="negative scan"/>'
+    path = write_run(
+        tmp_path / "polarity-retry.mzML",
+        [(2, MZ, INTENSITY), (4, MZ, INTENSITY, "", "", metadata)],
+    )
+
+    with get_importer(path) as importer:
+        get_spectrum = importer._get_spectrum
+        calls = []
+
+        def fail_requested_scan(scan):
+            calls.append(scan)
+            if scan == 2:
+                raise KeyError(scan)
+            return get_spectrum(scan)
+
+        monkeypatch.setattr(importer, "_get_spectrum", fail_requested_scan)
+        assert importer.get_polarity(2) == "Negative"
+        assert calls == [2, 4]
+
+
+def test_mzml_polarity_defaults_positive_when_retry_fails(tmp_path, monkeypatch):
+    path = write_run(
+        tmp_path / "polarity-fallback.mzML",
+        [(2, MZ, INTENSITY), (4, MZ, INTENSITY)],
+    )
+
+    with get_importer(path) as importer:
+        calls = []
+
+        def fail_all_scans(scan):
+            calls.append(scan)
+            raise KeyError(scan)
+
+        monkeypatch.setattr(importer, "_get_spectrum", fail_all_scans)
+        assert importer.get_polarity(2) == "Positive"
+        assert calls == [2, 4]
