@@ -208,6 +208,14 @@ Fixed bugs identifed along the way, including:
 - Fixed scan-specific polarity lookup in mzML/mzXML, defaulting to the first scan.
 - Corrected mzML precursor isolation-width handling and added a 1 ms CD-MS
  injection-time fallback when the recorded value is missing or invalid.
+- Thermo `get_cdms_data(scan_range=...)` now returns only the requested inclusive
+ scan range, or an empty `0 x 5` array when no scans match.
+- `correct_mzML_ID` and `gzip_files` now accept path-like objects, and
+ `correct_mzML_ID` reads `.gz` input.
+- `merge_spectra` no longer reverses descending m/z output, and averaging always
+ resolves to an explicit scan range.
+- Replaced developer scratch code in the reader modules' `__main__` blocks with small
+ command-line summaries that take a file path.
 
 ### Version 1.0.6
 
