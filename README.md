@@ -124,7 +124,7 @@ when supported:
 | `get_bpi()` | Alias for `get_bpc()`. |
 | `get_chrom(type="TIC", mz=None, mz_tol=1.0)` | Dispatch to TIC, BPC/BPI, or EIC/XIC chromatogram access. EIC/XIC requires `mz`; `mz_tol` is an absolute tolerance. |
 | `index_scans(min_mz, bin_width)` | Build or replace the in-memory MS1 peak index used for extracted-ion chromatograms. |
-| `get_eic(mass, mz_tol, rt_range=None)` | Return an extracted-ion chromatogram around `mass`; `mz_tol` is an absolute m/z tolerance and `rt_range` is optional. The default index is built automatically on first use. |
+| `get_eic(mass, mz_tol=1.0, rt_range=None)` | Return an extracted-ion chromatogram around `mass`; `mz_tol` is an absolute m/z tolerance and `rt_range` is optional. The default index is built automatically on first use. |
 
 ### CD-MS and ion mobility
 
