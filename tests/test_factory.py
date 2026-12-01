@@ -1,5 +1,6 @@
 import importlib
 import platform
+import sys
 
 import pytest
 
@@ -62,6 +63,24 @@ def test_waters_directory_has_explicit_platform_error(tmp_path, monkeypatch):
     monkeypatch.setattr(factory_module, "_is_windows_x64", lambda: False)
     with pytest.raises(VendorReaderUnavailableError, match="Waters"):
         get_importer(path)
+
+
+@pytest.mark.parametrize("vendor", ["Thermo", "Waters"])
+def test_raw_dispatch_preserves_vendor_load_failure(tmp_path, monkeypatch, vendor):
+    path = tmp_path / "sample.RAW"
+    if vendor == "Waters":
+        path.mkdir()
+        module = "UniDecImporter.Waters.Waters"
+    else:
+        path.touch()
+        module = "UniDecImporter.Thermo.Thermo"
+    monkeypatch.setattr(factory_module, "_is_windows_x64", lambda: True)
+    monkeypatch.setitem(sys.modules, module, None)
+
+    with pytest.raises(VendorReaderUnavailableError, match=f"{vendor} reader") as error:
+        get_importer(path)
+    assert isinstance(error.value.__cause__, ImportError)
+    assert factory_module.get_polarity(path) == "Positive"
 
 
 def test_agilent_reports_missing_runtime_on_windows_x64(tmp_path, monkeypatch):

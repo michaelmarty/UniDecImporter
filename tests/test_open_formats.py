@@ -1,5 +1,6 @@
 import re
 import xml.etree.ElementTree as ET
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
@@ -33,6 +34,24 @@ def test_mzml_spectrum_conversion_filtering_and_duplicates():
     np.testing.assert_array_equal(data, [[100, 5], [101, 0]])
     np.testing.assert_array_equal(mzml_data(FakeMzMLSpec(), threshold=0), [[100, 2], [100, 3]])
     assert mzml_data(None) is None
+    unique = type("Spec", (), {"mz": [100, 101], "i": [2, 3]})()
+    np.testing.assert_array_equal(mzml_data(unique, check_duplicates=True), [[100, 2], [101, 3]])
+
+
+def test_mzml_mobility_threshold():
+    class MobilitySpectrum:
+        mz = np.array([5, 100, 101])
+        i = np.array([9, 2, 3])
+
+        def _get_encoding_parameters(self, name):
+            assert name == "raw ion mobility array"
+            return ([6, 7, 8],)
+
+        def _decode(self, drift_times):
+            return drift_times
+
+    data = mzml_module.get_im_data_from_spectrum(MobilitySpectrum(), threshold=2)
+    np.testing.assert_array_equal(data, [[101, 8, 3]])
 
 
 def test_mzxml_spectrum_conversion():
@@ -55,6 +74,8 @@ def test_search_by_id():
     })()
     assert search_by_id(obo, 123) == "MS:123\nexample\n"
     assert search_by_id(obo, 999) == ""
+    obo.lookups[0]["MS:invalid"] = {"name": "must be skipped"}
+    assert search_by_id(obo, "invalid") == ""
 
 
 def test_correct_mzml_id_preserves_input(tmp_path):
@@ -66,16 +87,33 @@ def test_correct_mzml_id_preserves_input(tmp_path):
     assert 'id="scan=5"' in open(corrected, encoding="utf-8").read()
 
 
+def test_correct_mzml_id_explicit_output_skips_spectrum_without_id(tmp_path):
+    source = tmp_path / "input.mzML"
+    output = tmp_path / "output.mzML"
+    source.write_text('<spectrum index="0">\n<spectrum id="legacy" index="7">\n', encoding="utf-8")
+
+    assert correct_mzML_ID(source, output) == str(output)
+    assert output.read_text(encoding="utf-8") == '<spectrum index="0">\n<spectrum id="scan=8" index="7">\n'
+
+
+def test_correct_mzml_id_requires_index_for_identified_spectrum(tmp_path):
+    source = tmp_path / "input.mzML"
+    source.write_text('<spectrum id="legacy">\n', encoding="utf-8")
+
+    with pytest.raises(Exception, match="Could not find index="):
+        correct_mzML_ID(source)
+
+
 def test_gzip_helpers_delegate_to_pymzml_indexer(tmp_path, monkeypatch):
     source = tmp_path / "tiny.mzML"
     source.write_text("<mzML/>", encoding="utf-8")
     calls = []
     fake_reader = type("Reader", (), {"get_spectrum_count": lambda self: 3})()
-    monkeypatch.setattr(mzml_module.pymzml.run, "Reader", lambda path: fake_reader)
+    monkeypatch.setattr(mzml_module.pymzml.run, "Reader", lambda path: nullcontext(fake_reader))
     monkeypatch.setattr(mzml_module, "index_gzip", lambda *args, **kwargs: calls.append((args, kwargs)))
     output = tmp_path / "tiny.mzML.gz"
     gzip_files(source, output)
-    assert calls[0][0] == (source, output)
+    assert calls[0][0] == (str(source), output)
     assert calls[0][1]["max_idx"] == 35
     auto = auto_gzip(str(source))
     assert auto.endswith(".mzML.gz")

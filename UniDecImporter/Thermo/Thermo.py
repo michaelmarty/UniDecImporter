@@ -116,8 +116,11 @@ class ThermoImporter(Importer):
 
     def get_inj_time_array(self):
         """Return ion injection times aligned with the scan list."""
+        return self._get_inj_time_array(self.scans)
+
+    def _get_inj_time_array(self, scans):
         its = []
-        for i, s in enumerate(self.scans):
+        for i, s in enumerate(scans):
             it, res, an1, an2 = self.msrun.get_scan_header(s)
             try:
                 it = float(it)
@@ -170,31 +173,38 @@ class ThermoImporter(Importer):
         return mz, width
 
     def get_cdms_data(self, scan_range=None):
-        """Return centroid peaks as injection-corrected five-column CD-MS events."""
-        raw_dat = self.get_all_centroid_scans(threshold=0)
-        scans = self.scans
+        """Return injection-corrected CD-MS events for an inclusive scan range."""
+        if scan_range is None:
+            raw_dat = self.get_all_centroid_scans(threshold=0)
+            scan_ids = self.scans
+            scan_times = self.times
+            it = 1. / self.get_inj_time_array()
+        else:
+            first, last = scan_range
+            selected = (self.scans >= first) & (self.scans <= last)
+            scan_ids = self.scans[selected]
+            if not scan_ids.size:
+                return np.empty((0, 5))
+            scan_times = self.times[selected]
+            raw_dat = []
+            for scan in scan_ids:
+                peaks = self.grab_centroid_data(scan)
+                raw_dat.append(peaks[peaks[:, 1] > 0])
+            it = 1. / self._get_inj_time_array(scan_ids)
 
-        it = 1. / self.get_inj_time_array()
-        mz = np.concatenate([d[:, 0] for d in raw_dat])
-        scans = np.concatenate([s * np.ones(len(raw_dat[i])) for i, s in enumerate(self.scans)])
-        try:
-            intensity = np.concatenate([d[:, 1] * it[i] / 1000. for i, d in enumerate(raw_dat)])
-        except Exception as e:
-            print("Mark1:", e, it)
-            intensity = np.concatenate([d[:, 1] for i, d in enumerate(raw_dat)])
-        try:
-            it = np.concatenate([it * np.ones(len(raw_dat[i])) for i, it in enumerate(it)])
-        except Exception as e:
-            print("Error with injection time correction:", e)
-
-        try:
-            times = np.concatenate([self.times[i] * np.ones(len(raw_dat[i])) for i, _ in enumerate(raw_dat)])
-        except Exception as e:
-            print("Error with time array:", e)
-            times = np.zeros_like(mz) - 1
-
-        data_array = np.transpose([mz, intensity, scans, it, times])
-        return data_array
+        if not raw_dat:
+            return np.empty((0, 5))
+        # Each numeric metadata array has one entry per selected scan.
+        peak_counts = [len(peaks) for peaks in raw_dat]
+        peaks = np.concatenate(raw_dat)
+        inverse_injection = np.repeat(it, peak_counts)
+        return np.column_stack((
+            peaks[:, 0],
+            peaks[:, 1] * inverse_injection / 1000.,
+            np.repeat(scan_ids, peak_counts),
+            inverse_injection,
+            np.repeat(scan_times, peak_counts),
+        ))
 
     def close(self):
         """Close the Thermo RawFileReader handle."""
@@ -203,15 +213,13 @@ class ThermoImporter(Importer):
 
 
 if __name__ == "__main__":
-    # import matplotlib.pyplot as plt
-    test = "C:\\Python\\UniDec3\\TestSpectra\\test.raw"
-    test = "Z:\\Group Share\\Annika\\2025-04-29_OE240_Stellar_UTAustin\\Analytical Flow\\Stellar\\Data\\2025-03-13_Stellar_UTAustin_Sample_E_posneg_tMS2_01.raw"
-    d = ThermoImporter(test, silent=False)
-    data = d.get_single_scan(100)
-    print(data)
-    # plt.plot(data[:, 0], data[:, 1])
-    # plt.show()
-    exit()
-    cdms_dat = importer.get_cdms_data()
-    for i in cdms_dat:
-        print(i)
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description="Summarize the first Thermo RAW spectrum.")
+    parser.add_argument("path", help="Thermo RAW file")
+    args = parser.parse_args()
+
+    with ThermoImporter(args.path, silent=True) as importer:
+        scan = importer.scans[0]
+        spectrum = importer.get_single_scan(scan)
+        print(f"Scan {scan} spectrum: {len(spectrum)} m/z points")

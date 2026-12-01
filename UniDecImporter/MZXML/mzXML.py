@@ -51,13 +51,14 @@ class MZXMLImporter(Importer):
                 level = spectrum["msLevel"]
                 if level is None:
                     continue
-                self.levels.append(level)
-                t = spectrum["retentionTime"]
-                id = spectrum["num"]
-                self.times.append(float(t))
-                self.scans.append(int(id))
+                retention_time = float(spectrum["retentionTime"])
+                scan_id = int(spectrum["num"])
             except Exception as e:
                 print("Error Importing Data, Scan:", i, "Error:", e)
+                continue
+            self.levels.append(level)
+            self.times.append(retention_time)
+            self.scans.append(scan_id)
 
         self.times = np.array(self.times)
         self.scans = np.array(self.scans)
@@ -156,42 +157,12 @@ class MZXMLImporter(Importer):
 
 
 if __name__ == "__main__":
-    import time
+    from argparse import ArgumentParser
 
-    test = "Z:\\Group Share\\JGP\\js8b05641_si_001\\1500_scans_200K_16 fills-qb1.mzXML"
-    tstart = time.perf_counter()
-    d = MZXMLImporter(test)
+    parser = ArgumentParser(description="Summarize an averaged mzXML spectrum.")
+    parser.add_argument("path", help="mzXML file")
+    args = parser.parse_args()
 
-    exit()
-    d.get_single_scan(1000)
-    print("Time:", time.perf_counter() - tstart)
-
-
-    scan_range = [1, 1000]
-
-    starttime = time.perf_counter()
-    print(len(d.avg_fast(scan_range=scan_range)))
-    print("Time:", time.perf_counter() - starttime)
-
-    # test it again
-    starttime = time.perf_counter()
-    print(len(d.avg_fast(scan_range=scan_range)))
-    print("Time:", time.perf_counter() - starttime)
-
-    d = MZXMLImporter(test)
-    startime = time.perf_counter()
-    print(len(d.avg_safe(scan_range=scan_range)))
-    print("Time:", time.perf_counter() - startime)
-
-    # test it again
-    startime = time.perf_counter()
-    print(len(d.avg_safe(scan_range=scan_range)))
-    print("Time:", time.perf_counter() - startime)
-    exit()
-
-
-    d.get_avg_scan(scan_range=[1, 5])
-    print("Time:", time.perf_counter() - tstart)
-    exit()
-
-    d.get_tic()
+    with MZXMLImporter(args.path) as importer:
+        spectrum = importer.get_avg_scan()
+        print(f"Average spectrum: {spectrum.shape[0]} m/z points")

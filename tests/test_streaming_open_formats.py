@@ -2,11 +2,17 @@
 
 from base64 import b64encode
 from contextlib import closing
+import gzip
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+from pyteomics import mzxml
 
 from UniDecImporter import get_importer, get_polarity
+from UniDecImporter.MZML import mzML
 
 
 MZ = np.array([100, 110, 121, 135], dtype=float)
@@ -95,6 +101,198 @@ def write_run(path, scans, *, chromatograms=""):
         )
     path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + xml, encoding="utf-8")
     return path
+
+
+def test_mzxml_skips_incomplete_scan_metadata(tmp_path, monkeypatch, capsys):
+    path = write_run(tmp_path / "metadata.mzXML", [(1, MZ, INTENSITY)])
+    reader = MagicMock()
+    reader.__iter__.return_value = iter([
+        {"num": "1", "msLevel": 1, "retentionTime": 1.0},
+        {"num": "2", "msLevel": None, "retentionTime": 2.0},
+        {"num": "3", "msLevel": 3},
+        {"num": "4", "msLevel": 2, "retentionTime": 4.0},
+    ])
+    monkeypatch.setattr(mzxml, "read", lambda path: reader)
+
+    with get_importer(path) as importer:
+        np.testing.assert_array_equal(importer.scans, [1, 4])
+        np.testing.assert_array_equal(importer.times, [1.0, 4.0])
+        np.testing.assert_array_equal(importer.levels, [1, 2])
+        assert importer.get_ms_order(4) == 2
+
+    output = capsys.readouterr().out
+    assert output.count("Error Importing Data") == 1
+    assert "Error Importing Data, Scan: 2 Error: 'retentionTime'" in output
+
+
+def test_mzxml_tic_uses_stored_value_and_falls_back_to_peak_sum(tmp_path):
+    path = write_run(tmp_path / "tic.mzXML", [(1, MZ, INTENSITY), (2, MZ, 2 * INTENSITY)])
+    xml = path.read_text(encoding="utf-8")
+    path.write_text(xml.replace('num="1"', 'num="1" totIonCurrent="123"'), encoding="utf-8")
+
+    with get_importer(path) as importer:
+        np.testing.assert_array_equal(importer.get_tic(), [[1, 123], [2, 2 * INTENSITY.sum()]])
+
+
+def test_mzxml_average_dispatches_above_size_cutoff(tmp_path, monkeypatch):
+    path = write_run(tmp_path / "cutoff.mzXML", [
+        (scan, MZ, scale * INTENSITY) for scan, scale in enumerate(SCAN_SCALES, start=1)
+    ])
+    scan_range = (2, 3)
+    with get_importer(path) as cached, get_importer(path) as large:
+        monkeypatch.setattr(cached, "filesize", 1_000_000_000)
+        monkeypatch.setattr(large, "filesize", 1_000_000_001)
+        expected = cached.get_avg_scan(scan_range=scan_range)
+        assert cached.data is not None
+
+        np.testing.assert_allclose(large.get_avg_scan(scan_range=scan_range), expected)
+        assert large.data is None
+
+        cache = large.get_all_scans()
+        np.testing.assert_allclose(large.get_avg_scan(scan_range=scan_range), expected)
+        assert large.data is cache
+
+
+@pytest.mark.parametrize("suffix", [".mzML", ".mzML.gz", ".gz"])
+def test_mzml_duplicate_scan_id_recovery(tmp_path, suffix):
+    source = write_run(tmp_path / "duplicate.mzML", [
+        (17, MZ, INTENSITY),
+        (29, MZ, 2 * INTENSITY, "", '<precursorList count="1"><precursor/></precursorList>'),
+    ])
+    duplicate_xml = source.read_text(encoding="utf-8").replace('id="scan=29"', 'id="scan=17"')
+    source.write_text(duplicate_xml, encoding="utf-8")
+    if suffix.endswith(".gz"):
+        source = tmp_path / f"duplicate{suffix}"
+        source.write_bytes(gzip.compress(duplicate_xml.encode("utf-8")))
+    original = source.read_bytes()
+
+    with get_importer(source) as importer:
+        np.testing.assert_array_equal(importer.scans, [1, 2])
+        np.testing.assert_array_equal(importer.times, [17, 29])
+        np.testing.assert_array_equal(importer.levels, [1, 2])
+        assert importer.scan_range == [1, 2]
+        for scan, scale in [(1, 1), (2, 2)]:
+            np.testing.assert_array_equal(importer.get_single_scan(scan), np.column_stack((MZ, scale * INTENSITY)))
+
+    assert source.read_bytes() == original
+
+
+def test_mzml_indexed_gzip_round_trip(tmp_path):
+    source = write_run(tmp_path / "run.mzML", [
+        (scan, MZ, scale * INTENSITY) for scan, scale in enumerate(SCAN_SCALES, 1)
+    ])
+    source.write_text(source.read_text(encoding="utf-8").replace(
+        '<spectrumList', '\n<spectrumList'
+    ), encoding="utf-8")
+    compressed = Path(mzML.auto_gzip(source))
+    alias = tmp_path / "run.gz"
+    alias.write_bytes(compressed.read_bytes())
+
+    with get_importer(source) as plain:
+        expected = plain.get_avg_scan(scan_range=(2, 4))
+        for path in (compressed, alias):
+            with get_importer(path) as importer:
+                assert importer.msrun.file_class.__name__ == "IndexedGzip"
+                np.testing.assert_array_equal(importer.scans, plain.scans)
+                np.testing.assert_array_equal(importer.times, plain.times)
+                np.testing.assert_array_equal(importer.levels, plain.levels)
+                np.testing.assert_array_equal(importer.get_single_scan(3), plain.get_single_scan(3))
+                np.testing.assert_allclose(importer.get_avg_scan(scan_range=(2, 4)), expected)
+
+
+@pytest.mark.parametrize("duplicate", [False, True], ids=["initial", "repaired"])
+def test_mzml_skips_incomplete_scan_metadata(tmp_path, monkeypatch, duplicate):
+    path = write_run(tmp_path / "metadata.mzML", [(1, MZ, INTENSITY)])
+
+    def bad_time():
+        raise ValueError("missing retention time")
+
+    def reader(source):
+        first_id, last_id = (1, 1) if duplicate and source == str(path) else (1, 4)
+        spectra = [
+            SimpleNamespace(ID=first_id, ms_level=1, scan_time_in_minutes=lambda: 1.5),
+            SimpleNamespace(ID=2, ms_level=None),
+            SimpleNamespace(ID=3, ms_level=1, scan_time_in_minutes=bad_time),
+            SimpleNamespace(ID=last_id, ms_level=2, scan_time_in_minutes=lambda: 4.5),
+        ]
+        run = MagicMock()
+        run.__iter__.side_effect = lambda: iter(spectra)
+        return run
+
+    monkeypatch.setattr(mzML.pymzml.run, "Reader", reader)
+    with get_importer(path) as importer:
+        np.testing.assert_array_equal(importer.scans, [1, 4])
+        np.testing.assert_array_equal(importer.times, [1.5, 4.5])
+        np.testing.assert_array_equal(importer.levels, [1, 2])
+        if duplicate:
+            assert importer._reader_path != str(path)
+
+
+def test_mzml_get_property(tmp_path):
+    path = write_run(tmp_path / "properties.mzML", [(
+        1, MZ, INTENSITY,
+        '<cvParam name="numeric property" value="12.5"/><cvParam name="text property" value="invalid"/>',
+    )])
+    with get_importer(path) as importer:
+        assert importer.get_property(1, "numeric property") == 12.5
+        assert importer.get_property(1, "text property") == 1
+
+
+def test_mzml_mobility_and_injection_time_remain_aligned(tmp_path, monkeypatch, capsys):
+    path = write_run(tmp_path / "mobility.mzML", [
+        (scan, MZ, INTENSITY, f'<cvParam name="ion injection time" value="{scan * 10}"/>')
+        for scan in range(1, 5)
+    ])
+    xml = path.read_text(encoding="utf-8")
+    first, rest = xml.split('</spectrum>', 1)
+    first = first.replace('<cvParam accession="MS:1000511" name="ms level" value="1"/>', '')
+    path.write_text(first + '</spectrum>' + rest, encoding="utf-8")
+
+    def decode_mobility(spectrum):
+        if spectrum.ID == 3:
+            raise ValueError("invalid mobility array")
+        return np.array([[100, spectrum.ID, 2]])
+
+    monkeypatch.setattr(mzML, "get_im_data_from_spectrum", decode_mobility)
+    with get_importer(path) as importer:
+        importer.index_scans(0, 1)
+        np.testing.assert_array_equal(importer.scans, [2, 3, 4])
+        np.testing.assert_array_equal(importer.get_all_imms_scans(), [[[100, 2, 2]], [[100, 4, 2]]])
+        np.testing.assert_array_equal(importer.scans, [2, 4])
+        np.testing.assert_array_equal(importer.times, [2, 4])
+        np.testing.assert_array_equal(importer.levels, [1, 1])
+        np.testing.assert_array_equal(importer.get_inj_time_array(), [20, 40])
+        np.testing.assert_array_equal(importer.get_bpc(), [[2, 7], [4, 7]])
+        np.testing.assert_array_equal(importer.get_eic(100), [[2, 2], [4, 2]])
+    assert "invalid mobility array" in capsys.readouterr().out
+
+
+def test_mzml_cdms_returns_no_events_when_all_spectra_are_unreadable(tmp_path, monkeypatch):
+    path = write_run(tmp_path / "unreadable.mzML", [(1, MZ, INTENSITY)])
+
+    def unreadable(spectrum, threshold):
+        raise ValueError("invalid peak array")
+
+    with get_importer(path) as importer:
+        monkeypatch.setattr(importer, "_open_scan_array", unreadable)
+        assert importer.get_cdms_data().shape == (0, 5)
+
+
+def test_mzml_tic_assigns_zero_to_empty_spectrum(tmp_path):
+    path = write_run(tmp_path / "empty_peak_list.mzML", [
+        (1, [5], [99]),
+        (2, MZ, INTENSITY),
+    ])
+    with get_importer(path) as importer:
+        np.testing.assert_array_equal(importer.get_tic(), [[1, 0], [2, np.sum(INTENSITY)]])
+
+
+def test_mzml_missing_scan_lookup_leaves_reader_usable(tmp_path, capsys):
+    path = write_run(tmp_path / "missing_scan.mzML", [(1, MZ, INTENSITY), (3, MZ, 2 * INTENSITY)])
+    with get_importer(path) as importer:
+        assert importer.get_single_scan(2) is None
+        assert "spectrum 2 was not found" in capsys.readouterr().out
+        np.testing.assert_array_equal(importer.get_single_scan(3), np.column_stack((MZ, 2 * INTENSITY)))
 
 
 @pytest.fixture(params=["mzML", "mzXML"])

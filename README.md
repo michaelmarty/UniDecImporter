@@ -197,17 +197,17 @@ for full details.
 
 ### Version 1.0.7
 
-- Fixed mzML and mzXML spectrum averaging and summing over scan and retention-time
-  ranges, including runs with gaps in scan numbering. Files larger than 1 GB can
-  use the same m/z grid as cached reads without loading every spectrum into memory.
+Dramatically expanded unit test coverage across the package. 
+
+Fixed bugs identifed along the way, including:
+- Fixed mzML/mzXML averaging and summing across scan and retention-time ranges,
+ including scan-number gaps and files larger than 1 GB.
 - Kept scan IDs, retention times, and MS levels aligned when unreadable spectra
-  are skipped. The mzML reader falls back to a scan-derived TIC when the stored
-  chromatogram does not match the run.
-- Fixed scan-specific polarity lookup in mzML and mzXML. When no scan is supplied,
-  the readers use the first scan.
-- Read mzML precursor isolation widths from the recorded offsets when available
-  and use a 1 ms injection time for CD-MS when the recorded value is missing or
-  invalid.
+ are skipped; mzML now derives its TIC from scans if the stored chromatogram
+ does not match the run.
+- Fixed scan-specific polarity lookup in mzML/mzXML, defaulting to the first scan.
+- Corrected mzML precursor isolation-width handling and added a 1 ms CD-MS
+ injection-time fallback when the recorded value is missing or invalid.
 
 ### Version 1.0.6
 

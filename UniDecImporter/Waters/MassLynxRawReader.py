@@ -432,6 +432,3 @@ class MassLynxRawProcessor(object):
         releaseMemory = MassLynxRawReader.massLynxDll.releaseMemory
         releaseMemory.argtypes = [c_void_p]
         releaseMemory(address)
-
-if __name__ == "__main__":
-    pass

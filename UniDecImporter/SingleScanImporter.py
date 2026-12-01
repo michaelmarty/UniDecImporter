@@ -150,15 +150,12 @@ class SingleScanImporter(Importer):
 
 
 if __name__ == "__main__":
-    path = "Z:\\Group Share\\JGP\\DiverseDataExamples\\DataTypeCollection\\CDMS\\test_csv_cdms.csv"
-    path = "Z:\\Group Share\\Group\\Archive\\Grad Students and Postdocs\\Skippy\\HT SEC paper data\\Bgal GroEL\\20240412 Bgal GroEL bit5 zp10 3_2024-04-16-11-38-01_unidecfiles\\20240412 Bgal GroEL bit5 zp10 3_2024-04-16-11-38-01_rawdata.npz"
-    path = "Z:\\Group Share\\JGP\\DiverseDataExamples\\DataTypeCollection\\SingleScan\\test_csv.csv"
-    path = r"Z:\Group Share\BHT\Q Exactive HF Data\RPLC-MS\Acquity UPLC\CDMS Injections to Stitch\20251216\20251216_BHT_0o1mgmL_carbonicanhydrase_CDMS_2uLinj_merged.npz"
-    importer = SingleScanImporter(path)
-    print(importer.get_cdms_data())
+    from argparse import ArgumentParser
 
+    parser = ArgumentParser(description="Summarize CD-MS data from a single-scan file.")
+    parser.add_argument("path", help="single-scan data file")
+    args = parser.parse_args()
 
-
-
-
-
+    with SingleScanImporter(args.path) as importer:
+        events = importer.get_cdms_data()
+        print(f"CD-MS events: {len(events)}")

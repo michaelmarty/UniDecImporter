@@ -1,3 +1,6 @@
+from unittest.mock import Mock
+from zipfile import ZipFile
+
 import numpy as np
 import pytest
 from openpyxl import Workbook
@@ -100,6 +103,35 @@ def test_object_backed_npz_cdms_data_loads_with_trust_warning(tmp_path):
         cdms = SingleScanImporter(path).get_cdms_data()
 
     np.testing.assert_array_equal(cdms, data)
+
+
+def test_npz_with_truncated_array_header_propagates_load_error(tmp_path, monkeypatch):
+    path = tmp_path / "scan.npz"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("data.npy", np.lib.format.magic(1, 0))
+    load = Mock(wraps=np.load)
+    monkeypatch.setattr(np, "load", load)
+
+    with pytest.raises(ValueError, match="EOF"):
+        get_importer(path)
+
+    load.assert_called_once_with(str(path), allow_pickle=False)
+
+
+def test_npz_with_one_column_is_rejected(tmp_path):
+    path = tmp_path / "scan.npz"
+    np.savez(path, data=np.array([[100.0], [101.0]]))
+
+    with pytest.raises(ValueError, match="at least two columns"):
+        get_importer(path)
+
+
+def test_npz_without_data_key_is_rejected(tmp_path):
+    path = tmp_path / "scan.npz"
+    np.savez(path, spectrum=np.array([[100.0, 2.0]]))
+
+    with pytest.raises(KeyError, match=r"\bdata\b"):
+        get_importer(path)
 
 
 def test_direct_single_scan_importer_rejects_unknown_extension(tmp_path):

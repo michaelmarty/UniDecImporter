@@ -179,11 +179,13 @@ class WatersDataImporter(Importer):
 
 
 if __name__ == "__main__":
-    test = "C:\\Python\\UniDec3\\TestSpectra\\test_imms.raw"
-    d = WatersDataImporter(test)
-    print(d.get_all_scans())
+    from argparse import ArgumentParser
 
+    parser = ArgumentParser(description="Summarize the first Waters RAW spectrum.")
+    parser.add_argument("path", help="Waters RAW directory")
+    args = parser.parse_args()
 
-
-
-
+    with WatersDataImporter(args.path) as importer:
+        scan = importer.scans[0]
+        spectrum = importer.get_single_scan(scan)
+        print(f"Scan {scan} spectrum: {len(spectrum)} m/z points")

@@ -1,3 +1,5 @@
+import importlib
+
 import numpy as np
 import pytest
 
@@ -70,8 +72,56 @@ def test_base_ranges_averaging_and_centroiding(tmp_path):
     summed = importer.get_avg_scan(scan_range=(1, 3), sum_mode=True)
     np.testing.assert_allclose(summed[:, 1], [3, 6, 3], rtol=0.02)
     assert isinstance(importer.check_centroided(), bool)
-    maxima = importer.get_mz_localmax(101, 10_000)
-    assert maxima.shape == (3, 2)
+
+
+def test_base_get_mz_localmax_uses_ppm_and_skips_unmatched_scans(tmp_path):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+    importer._spectra = [
+        np.array([[1000.002, 4], [1000.008, 9], [1000.020, 50]]),
+        np.array([[999.980, 20], [1000.020, 30]]),
+        np.array([[999.995, 7], [1000.001, 3]]),
+    ]
+
+    np.testing.assert_array_equal(importer.get_mz_localmax(1000, 10), [[1000.008, 9], [999.995, 7]])
+
+
+def test_base_get_mz_localmax_empty_run(tmp_path):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+    importer._spectra = []
+
+    assert importer.get_mz_localmax(1000, 10) is None
+
+
+def test_base_average_with_no_cached_spectra_in_range(tmp_path):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+    importer._spectra = []
+
+    assert importer.get_avg_scan(scan_range=(1, 3)) is None
+
+
+@pytest.mark.parametrize(
+    "scan_range",
+    [
+        pytest.param((5, 3), id="reversed-endpoints"),
+        pytest.param((7, 9), id="above-last-scan"),
+    ],
+)
+def test_base_average_clamps_mismatched_scan_range(tmp_path, scan_range):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+
+    np.testing.assert_array_equal(importer.scan_range_from_inputs(scan_range), [5, 5])
+    np.testing.assert_array_equal(
+        importer.get_avg_scan(scan_range=scan_range),
+        [[100, 3], [101, 6], [102, 3]],
+    )
 
 
 def test_base_chromatogram_cdms_and_imms(tmp_path):
@@ -87,6 +137,42 @@ def test_base_chromatogram_cdms_and_imms(tmp_path):
     assert importer.get_cdms_data().shape == (9, 5)
     assert importer.get_imms_scan(3).shape == (4, 3)
     assert importer.get_imms_avg_scan(mzbins=1).shape[1] == 3
+
+
+def test_base_imms_average_with_no_loaded_scans(tmp_path, monkeypatch):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+
+    def load_empty_scans():
+        importer.immsdata = []
+
+    monkeypatch.setattr(importer, "get_all_imms_scans", load_empty_scans)
+
+    assert importer.get_imms_avg_scan() is None
+    assert importer.immsdata == []
+
+
+@pytest.mark.parametrize(
+    "mass, tolerance, expected",
+    [
+        pytest.param(100.25, 0.125, [[0.0, 5], [2.0, 0]], id="within-one-bin"),
+        pytest.param(100.375, 0.125, [[0.0, 10], [2.0, 0]], id="ends-at-bin-edge"),
+        pytest.param(101.5, 1.0, [[0.0, 80], [2.0, 7]], id="spans-empty-bin"),
+    ],
+)
+def test_indexed_eic_mz_bin_boundaries(tmp_path, mass, tolerance, expected):
+    path = tmp_path / "dummy.raw"
+    path.write_bytes(b"x")
+    importer = DummyImporter(path)
+    importer._spectra[0] = np.array([
+        [100.0, 32], [100.25, 2], [100.375, 3],
+        [100.5, 5], [100.625, 64], [102.5, 11],
+    ])
+    importer._spectra[2] = np.array([[100.625, 7]])
+    importer.index_scans(min_mz=99.5, bin_width=1)
+
+    np.testing.assert_array_equal(importer.get_eic(mass, mz_tol=tolerance), expected)
 
 
 def test_base_peak_chromatogram_uses_scan_maxima(tmp_path):
@@ -160,3 +246,73 @@ def test_base_abstract_and_capability_errors(tmp_path):
         base.get_imms_avg_scan()
     with pytest.raises(FileNotFoundError):
         Importer(tmp_path / "missing")
+
+
+@pytest.fixture
+def base_reader(tmp_path):
+    path = tmp_path / "dummy.raw"
+    path.touch()
+    return DummyImporter(path)
+
+
+@pytest.mark.parametrize(("scan_range", "times"), [
+    ((1, 1), [0, 0.5, 1]),
+    ((2, 3), [1, 1.5, 2]),
+    ((5, 1), [2, 2, 2]),
+])
+def test_base_scan_range_time_endpoints(base_reader, scan_range, times):
+    assert base_reader.get_times_from_scans(scan_range) == times
+
+
+def test_base_profile_centroid_detection(base_reader):
+    base_reader._spectra[0] = np.column_stack((np.arange(100, 106), np.ones(6)))
+
+    assert base_reader.check_centroided() is False
+
+
+def test_base_average_returns_spectra_when_merge_fails(base_reader, monkeypatch, capsys):
+    module = importlib.import_module("UniDecImporter.Importer")
+
+    def fail_merge(*args, **kwargs):
+        raise ValueError("failed to merge")
+
+    monkeypatch.setattr(module, "merge_spectra", fail_merge)
+    result = base_reader.get_avg_scan(scan_range=(1, 3))
+
+    np.testing.assert_array_equal(result, base_reader._spectra[:2])
+    assert "Merge Spectra Error 2: failed to merge" in capsys.readouterr().out
+
+
+def test_base_cached_open_average_without_scans(base_reader):
+    base_reader.scans = np.array([], dtype=int)
+
+    assert base_reader._avg_open_cached(None, None, False) is None
+    assert base_reader.data is None
+
+
+@pytest.mark.parametrize(("method", "args", "message"), [
+    ("index_scans", (0, 1), "scan indexing is not supported"),
+    ("get_eic", (100,), "chromatograms are not supported"),
+    ("get_imms_scan", (1,), "ion-mobility data are not supported"),
+    ("get_all_imms_scans", (), "ion mobility data are not supported"),
+])
+def test_base_unsupported_chromatogram_and_mobility(base_reader, method, args, message):
+    base = Importer(base_reader._file_path)
+
+    with pytest.raises(NotImplementedError, match=message):
+        getattr(base, method)(*args)
+
+
+def test_base_supported_capabilities_without_reader_implementations(base_reader):
+    base = Importer(base_reader._file_path)
+    base.chrom_support = base.imms_support = True
+
+    with pytest.raises(NotImplementedError):
+        base.get_tic()
+    assert base.get_all_imms_scans() is None
+
+
+def test_base_localmax_uses_cache_and_skips_zero_positions(base_reader):
+    base_reader.data = [np.array([[0., 10.]]), np.array([[1., 5.]])]
+
+    np.testing.assert_array_equal(base_reader.get_mz_localmax(1, 1e6), [[1., 5.]])

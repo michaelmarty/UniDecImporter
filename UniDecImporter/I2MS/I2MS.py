@@ -51,8 +51,6 @@ class I2MSImporter(Importer):
         mz = self.data[:, self.mzkey]
         intensity = self.data[:, self.slopekey]
         scans = self.data[:, self.scankey]
-        if len(scans) != len(mz):
-            scans = np.ones(len(mz))
         it = self.invinjtime
         times = np.zeros(len(mz)) - 1
         data_array = np.transpose([mz, intensity, scans, it, times])
@@ -107,39 +105,12 @@ class I2MSImporter(Importer):
 
 
 if __name__ == "__main__":
+    from argparse import ArgumentParser
 
+    parser = ArgumentParser(description="Summarize an averaged I2MS or DMT spectrum.")
+    parser.add_argument("path", help="I2MS or DMT database")
+    args = parser.parse_args()
 
-    file = "Z:\\Group Share\\JGP\\DiverseDataExamples\\DataTypeCollection\\CDMS\\test_dmt_cdms.dmt"
-    import matplotlib.pyplot as plt
-    import matplotlib as mpl
-    mpl.use('WxAgg')
-    i2ms = I2MSImporter(file)
-    dat =i2ms.get_avg_scan()
-    plt.plot(dat[:,0], dat[:,1])
-    plt.show()
-    exit()
-
-
-    x = i2ms.data[:,7]
-    y = i2ms.data[:,10]
-
-    mzbins = 1000
-    zbins = 0.1
-
-    mzrange = [np.floor(np.amin(x)), np.amax(x)/5]
-    zrange = [np.floor(np.amin(y)), np.amax(y)]
-    mzaxis = np.arange(mzrange[0] - mzbins / 2., mzrange[1] + mzbins / 2, mzbins)
-    # Weird fix to make this axis even is necessary for CuPy fft for some reason...
-    if len(mzaxis) % 2 == 1:
-        mzaxis = np.arange(mzrange[0] - mzbins / 2., mzrange[1] + 3 * mzbins / 2, mzbins)
-    zaxis = np.arange(zrange[0] - zbins / 2., zrange[1] + zbins / 2, zbins)
-
-    harray, xtab, ytab = np.histogram2d(x, y, [mzaxis, zaxis])
-    xtab = xtab[1:] - mzbins / 2.
-    ytab = ytab[1:] - zbins / 2.
-
-    harray = np.transpose(harray)
-    harray /= np.amax(harray)
-
-    plt.imshow(harray, aspect="auto")
-    plt.show()
+    with I2MSImporter(args.path) as importer:
+        spectrum = importer.get_avg_scan()
+        print(f"Average spectrum: {len(spectrum)} m/z bins")

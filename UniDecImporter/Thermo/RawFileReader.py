@@ -172,12 +172,9 @@ class RawFileReader(object):
                     self.filename))
 
         # Check if the RAW file is being acquired
-        if self.source.InAcquisition:
-            print('RAW file still being acquired - {}'.format(filename))
-            self.acquiring = True
-            # May be able to do some cool stuff here...
-        else:
-            self.acquiring = False
+        self.acquiring = bool(self.source.InAcquisition)
+        if self.acquiring:
+            print(f"Warning: RAW file is still being acquired: {filename}")
 
         self.source.SelectInstrument(ThermoFisher.CommonCore.Data.Business.Device.MS, 1)
 
@@ -279,9 +276,6 @@ class RawFileReader(object):
     def Close(self):
         """Closes a raw file and frees the associated memory."""
         self.source.Dispose()
-
-    def scan_range(self):
-        return self.scan_range
 
     def time_range(self):
         return self.timerange
@@ -713,6 +707,16 @@ class RawFileReader(object):
 
 
 if __name__ == "__main__":
-    test = u"C:\\Python\\UniDec3\\TestSpectra\\test.RAW"
-    rr = RawFileReader(test)
-    rr.get_scan_header(1)
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser(description="Read the first Thermo RAW scan header.")
+    parser.add_argument("path", help="Thermo RAW file")
+    args = parser.parse_args()
+
+    reader = RawFileReader(args.path)
+    try:
+        scan = reader.FirstSpectrumNumber
+        injection_time, resolution, _, _ = reader.get_scan_header(scan)
+        print(f"Scan {scan} header: injection time {injection_time} ms, resolution {resolution}")
+    finally:
+        reader.Close()

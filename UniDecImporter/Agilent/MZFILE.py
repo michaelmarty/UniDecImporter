@@ -13,7 +13,7 @@ import numpy as np
 
 try:
     import clr
-except ImportError as error:  # pragma: no cover - exercised on Windows without the extra
+except ImportError as error:
     raise ImportError("Agilent support requires the 'vendor' or 'agilent' extra (pythonnet)") from error
 
 
@@ -35,7 +35,7 @@ for assembly in ASSEMBLIES:
     assembly_path = SDK_DIR / f"{assembly}.dll"
     try:
         clr.AddReference(str(assembly_path) if assembly_path.is_file() else assembly)
-    except Exception as error:  # pragma: no cover - depends on the licensed SDK
+    except Exception as error:
         raise OSError(
             "Unable to load the Agilent MassHunter Data Access SDK. Set "
             "AGILENT_DA_SDK_DIR to its assembly directory."

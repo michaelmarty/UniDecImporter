@@ -43,6 +43,7 @@ def test_interpolation_binning_and_peak_extraction():
 
 
 def test_autocorrelation_ratio():
+    assert tools.get_autocorr_ratio(np.array([[1, 3]])) == 0
     assert tools.get_autocorr_ratio(np.array([[1, 0], [2, 0]])) == 0
     assert tools.get_autocorr_ratio(np.array([[1, 1], [2, 1], [3, 1]])) == pytest.approx(2 / 3)
 
@@ -66,6 +67,49 @@ def test_resolution_and_axis_helpers():
     assert len(nonlinear_axis(100, 102, (100, 0))) == 2
 
 
+@pytest.mark.parametrize(("resolution", "message"), [
+    ([100], "scalar or an"),
+    (0, "positive and finite"),
+    (np.inf, "positive and finite"),
+])
+def test_nonlinear_axis_rejects_invalid_resolution(resolution, message):
+    with pytest.raises(ValueError, match=message):
+        nonlinear_axis(100, 102, resolution)
+
+
+@pytest.mark.parametrize(("operation", "args", "message"), [
+    (tools.mergedata, ([1, 2], [[1, 2]]), "template must be"),
+    (tools.mergedata, ([[1, 0]], [[1]]), "data must be"),
+    (tools.lintegrate, ([[1, 2]], []), "axis must be"),
+    (tools.lintegrate, ([1, 2], [1]), "data must be"),
+])
+def test_resampling_rejects_invalid_shapes(operation, args, message):
+    with pytest.raises(ValueError, match=message):
+        operation(*args)
+
+
+def test_integrate_single_bin():
+    np.testing.assert_array_equal(tools.lintegrate([[1, 2], [2, 3]], [1]), [[1, 5]])
+
+
+@pytest.mark.parametrize("strip_end_space", [True, False])
+def test_header_test_with_blank_lines_and_repeated_delimiters(tmp_path, strip_end_space):
+    path = tmp_path / "header.txt"
+    path.write_text('\n"1",,"2" ', encoding="utf-8")
+
+    assert header_test(path, deletechars='"', strip_end_space=strip_end_space) == 1
+
+
+def test_header_test_with_no_numeric_lines(tmp_path):
+    path = tmp_path / "header.txt"
+    path.write_text("title\nunits\n", encoding="utf-8")
+
+    assert header_test(path) == 2
+
+    path.write_text("1,2\n", encoding="utf-8")
+    assert header_test(path) == 0
+
+
 def test_merge_spectra_integrates_and_interpolates():
     first = np.array([[100, 1], [101, 2], [102, 3]], dtype=float)
     second = np.array([[100, 3], [101, 2], [102, 1]], dtype=float)
@@ -76,6 +120,45 @@ def test_merge_spectra_integrates_and_interpolates():
     assert merge_spectra([], mzbins=1).shape == (0, 2)
     with pytest.raises(ValueError):
         merge_spectra([first], mzbins=-1)
+
+
+def test_merge_spectra_uses_absolute_resolution_for_descending_mz():
+    spectrum = np.array([[102, 3], [101, 2], [100, 1]], dtype=float)
+
+    merged = merge_spectra([spectrum])
+
+    # The median magnitude of m/z divided by the signed spacing is 100.5.
+    step_factor = 1 + 1 / 100.5
+    np.testing.assert_allclose(merged[:, 0], [100, 100 * step_factor, 100 * step_factor**2])
+    np.testing.assert_array_equal(merged[:, 1], [1, 2, 3])
+
+
+def test_merge_spectra_uses_default_resolution_for_repeated_mz():
+    first = np.array([[100, 1], [100, 2], [100, 3]], dtype=float)
+    second = np.array([[100.006, 4], [100.006, 5], [100.006, 6]], dtype=float)
+
+    merged = merge_spectra([first, second])
+
+    # At m/z 100, the fallback resolving power of 20,000 gives a step of 0.005.
+    np.testing.assert_allclose(merged[:, 0], [100, 100.005], rtol=1e-12)
+    np.testing.assert_array_equal(merged[:, 1], [6, 15])
+
+
+def test_merge_spectra_on_single_point_axis():
+    spectrum = np.array([[100, 1], [100, 2], [100, 3]])
+    short_scan = np.array([[100, 10]])
+
+    np.testing.assert_array_equal(merge_spectra([spectrum, short_scan]), [[100, 6]])
+
+
+def test_merge_spectra_with_unknown_mode(capsys):
+    spectrum = np.array([[100, 1], [101, 2], [102, 3]])
+
+    np.testing.assert_array_equal(
+        merge_spectra([spectrum], mzbins=1, type="unknown"),
+        [[100, 0], [101, 0], [102, 0]],
+    )
+    assert "unrecognized merge spectra type: unknown" in capsys.readouterr().out
 
 
 def test_merge_ion_mobility_spectra():
@@ -89,6 +172,34 @@ def test_merge_ion_mobility_spectra():
     assert merge_im_spectra([], mzbins=1).shape == (0, 3)
     with pytest.raises(ValueError):
         merge_im_spectra([data], mzbins=1, type="Interpolate")
+
+
+def test_merge_ion_mobility_with_automatic_axis():
+    data = np.array([[100, 1, 2], [101, 1, 3], [102, 1, 5]])
+
+    merged = merge_im_spectra([data])
+
+    np.testing.assert_allclose(merged[:, 0], 100 * (1 + 1 / 101.5) ** np.arange(3))
+    np.testing.assert_array_equal(merged[:, 1:], [[1, 2], [1, 3], [1, 5]])
+
+
+def test_merge_ion_mobility_on_single_bin_axes():
+    data = np.array([[100, 1, 2], [100, 1, 3], [100, 1, 5]])
+    short_scan = np.array([[100, 1, 100]])
+
+    np.testing.assert_array_equal(merge_im_spectra([data, short_scan], mzbins=1), [[100, 1, 10]])
+
+
+def test_merge_ion_mobility_with_invalid_bin_width_or_mode(capsys):
+    data = np.array([[100, 1, 2], [100, 1, 3], [100, 1, 5]])
+
+    with pytest.raises(ValueError, match="mzbins must be non-negative"):
+        merge_im_spectra([data], mzbins=-1)
+
+    np.testing.assert_array_equal(
+        merge_im_spectra([data], mzbins=1, type="unknown"), [[100, 1, 0]],
+    )
+    assert "unrecognized merge spectra type: unknown" in capsys.readouterr().out
 
 
 def test_indexed_scan_and_file():
@@ -114,3 +225,11 @@ def test_indexed_scan_and_file():
     assert indexed.get_indexed_spectrum_atRt(3.8).scan_num == 8
     with pytest.raises(LookupError):
         IndexedFile().get_indexed_spectrum_atRt(1)
+
+
+def test_indexed_experimental_mz_in_same_bin_and_across_bins():
+    spectrum = np.array([[100.125, 4], [100.375, 7], [102.125, 9], [102.75, 20]])
+    scan = IndexedScan(spectrum, rt=1, scan_num=1, min_mz=100, bin_width=1)
+
+    assert scan.get_exp_mz(100.25, 0.125) == 100.375
+    assert scan.get_exp_mz(101.25, 1) == 102.125

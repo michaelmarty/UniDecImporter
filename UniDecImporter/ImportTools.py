@@ -265,12 +265,6 @@ def merge_spectra(datalist, mzbins=None, type="Integrate"):
 
             template[:, 1] += newdat[:, 1]
 
-    # Trying to catch if the data is backwards
-    try:
-        if template[1, 0] < template[0, 0]:
-            template = template[::-1]
-    except:
-        pass
     return template
 
 def get_resolution_im(data):

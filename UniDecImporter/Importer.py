@@ -252,14 +252,10 @@ class Importer:
 
         scan_range = self.scan_range_from_inputs(scan_range, time_range)
 
-        data = deepcopy(self.data)
-        if scan_range is not None:
-            startindex = self.get_scan_index(scan_range[0])
-            endindex = self.get_scan_index(scan_range[1])
-            data = data[startindex:endindex + 1]
-            print("Getting scans:", scan_range)
-        else:
-            print("Getting all scans, length:", len(self.scans))
+        startindex = self.get_scan_index(scan_range[0])
+        endindex = self.get_scan_index(scan_range[1])
+        data = deepcopy(self.data[startindex:endindex + 1])
+        print("Getting scans:", scan_range)
 
         return self._average_cached(data, sum_mode)
 
@@ -402,14 +398,10 @@ class Importer:
 
         scan_range = self.scan_range_from_inputs(scan_range, time_range)
 
-        data = deepcopy(self.immsdata)
-        if scan_range is not None:
-            startindex = self.get_scan_index(scan_range[0])
-            endindex = self.get_scan_index(scan_range[1])
-            data = data[startindex:endindex + 1]
-            print("Getting scans:", scan_range)
-        else:
-            print("Getting all scans, length:", len(self.scans))
+        startindex = self.get_scan_index(scan_range[0])
+        endindex = self.get_scan_index(scan_range[1])
+        data = deepcopy(self.immsdata[startindex:endindex + 1])
+        print("Getting scans:", scan_range)
 
         if data is None or ud.isempty(data):
             print("Error: Empty Data Object")
