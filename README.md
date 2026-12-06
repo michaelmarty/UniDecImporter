@@ -195,6 +195,10 @@ for full details.
 
 ## Change Log
 
+### Version 1.0.8
+
+Fixed Thermo bug for resolution keyword.
+
 ### Version 1.0.7
 
 Dramatically expanded unit test coverage across the package. 

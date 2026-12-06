@@ -68,3 +68,26 @@ def test_grab_all_centroid_data_uses_averaged_centroid_stream():
     np.testing.assert_array_equal(args[0], importer.scan_range)
     assert kwargs == {"centroid": True}
     importer.msrun.GetCentroidSpectrum.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "trailer, expected",
+    [
+        ({"FT Resolution": "60000"}, 60000),
+        ({"FT Resolution (m/z=400)": "30000"}, 30000),
+        ({"FT Resolution": "", "Orbitrap Resolution": "120000"}, 120000),
+        ({"Orbitrap Resolution": "-1"}, None),
+        ({}, None),
+    ],
+)
+def test_scan_header_handles_optional_resolution(trailer, expected, capsys):
+    raw_module = pytest.importorskip("UniDecImporter.Thermo.RawFileReader")
+    trailer = {"Ion Injection Time (ms)": "12.5", **trailer}
+    reader = raw_module.RawFileReader.__new__(raw_module.RawFileReader)
+    reader.source = SimpleNamespace(
+        GetTrailerExtraHeaderInformation=lambda: [SimpleNamespace(Label=key + ":") for key in trailer],
+        GetTrailerExtraValues=lambda scan: list(trailer.values()),
+    )
+
+    assert reader.get_scan_header() == (12.5, expected, None, None)
+    assert capsys.readouterr().out == ""

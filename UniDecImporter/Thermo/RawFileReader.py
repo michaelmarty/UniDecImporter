@@ -211,15 +211,16 @@ class RawFileReader(object):
                 self.injection_time = None
                 print("Error getting injection time")
 
-            try:
-                # find FT resultion in the header
-                reskeyword = 'FT Resolution'
-                if reskeyword not in self.header:
-                    reskeyword = 'FT Resolution (m/z=400)'
-                self.resolution = float(self.Get_Header_Item(reskeyword))
-            except:
-                self.resolution = None
-                print("Error getting resolution")
+            self.resolution = None
+            # Resolution is optional, and modern Orbitrap files can report -1.
+            for key in ('FT Resolution', 'FT Resolution (m/z=400)', 'Orbitrap Resolution'):
+                try:
+                    resolution = float(self.header.get(key))
+                except (TypeError, ValueError):
+                    continue
+                if np.isfinite(resolution) and resolution > 0:
+                    self.resolution = resolution
+                    break
 
             try:
                 self.analog1 = float(self.Get_Header_Item("Analog Input 1 (V)"))
