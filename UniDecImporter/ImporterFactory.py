@@ -59,7 +59,8 @@ class ImporterFactory:
         Parameters
         ----------
         file_path : str or os.PathLike
-            Mass-spectrometry file, or a Waters ``.raw``/Agilent ``.d`` directory.
+            Mass-spectrometry file, or a Waters ``.raw``, Agilent ``.d``, or Bruker
+            timsTOF TSF ``.d`` directory.
         **kwargs
             Options forwarded to the selected reader.
 
@@ -92,6 +93,28 @@ class ImporterFactory:
                 ) from error
 
         if ending == ".d":
+            from .Bruker.Bruker import bruker_data_kind
+
+            bruker_kind = bruker_data_kind(path)
+            if bruker_kind == "tsf":
+                from .Bruker.Bruker import BrukerTSFImporter
+
+                try:
+                    return BrukerTSFImporter(str(path), **kwargs)
+                except ImportError as error:
+                    raise VendorReaderUnavailableError(
+                        f"The Bruker reader could not load a zstd decompressor: {error}"
+                    ) from error
+            if bruker_kind == "tdf":
+                raise UnsupportedFormatError(
+                    "Bruker timsTOF TIMS data (analysis.tdf) are not supported yet; only "
+                    f"TSF data acquired without TIMS can be read: {file_path}"
+                )
+            if bruker_kind == "baf":
+                raise UnsupportedFormatError(
+                    "Bruker BAF data (analysis.baf) are not supported; convert to mzML "
+                    f"(for example with ProteoWizard msconvert): {file_path}"
+                )
             if not _is_windows_x64():
                 raise _vendor_platform_error("Agilent")
             try:

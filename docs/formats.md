@@ -10,6 +10,15 @@
 - NPZ: the `data` member may contain two or more columns.
 - BIN: interleaved float64 m/z and intensity pairs.
 - I2MS and DMT: SQLite ion-event databases.
+- Bruker timsTOF `.d` folders acquired without TIMS (`analysis.tsf` + `analysis.tsf_bin`):
+  read directly from the SQLite metadata and zstd-compressed frames, with no Bruker SDK.
+  Profile spectra are returned by default; pass `spectrum_type="line"` for Bruker's
+  centroided line spectra. Averaging sums profile frames on their shared digitizer grid.
+  Install a zstd decoder with `python -m pip install "UniDecImporter[bruker]"` (Python 3.14+
+  has one built in). m/z values use the file's calibration (model 1) without Bruker's
+  small temperature compensation, so expect offsets of a few ppm. TIMS data
+  (`analysis.tdf`) and BAF data (`analysis.baf`) raise `UnsupportedFormatError`.
+  Agilent `.d` folders, which have no `analysis.*` file, still use the Agilent reader.
 
 These readers are tested on Windows, macOS, and Linux. Continuous integration covers
 x86-64 and ARM64: both architectures on macOS, plus native ARM64 jobs on Linux and

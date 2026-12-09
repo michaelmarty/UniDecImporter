@@ -54,6 +54,7 @@ not load them.
 | Thermo RAW | LC-MS, MS/MS, CD-MS | Windows x86-64 only | Thermo RawFileReader + pythonnet |
 | Waters RAW directory | LC-MS, IM-MS | Windows x86-64 only | Waters MassLynx SDK |
 | Agilent `.d` | LC-MS, MS/MS | Windows x86-64 only | Agilent MassHunter Data Access SDK + pythonnet |
+| Bruker timsTOF `.d` (TSF, no TIMS) | LC-MS, profile and line spectra | Windows, macOS, Linux | Python sqlite3 + zstandard (`[bruker]` extra; stdlib on Python 3.14+) |
 
 NPZ single-scan files must contain an array named `data`. Numeric arrays load without
 pickle support. Legacy CD-MS files with object-backed `data` arrays are also supported,
