@@ -20,7 +20,16 @@ The tests are grouped as follows:
 - open-format tests run on x86-64 and ARM64, including native Linux and Windows ARM64
   runners;
 - `vendor` tests require Windows x86-64; Waters and Agilent also require a locally
-  licensed SDK.
+  licensed SDK;
+- `local_data` tests read real acquisitions kept outside the repository and skip unless
+  their environment variable is set. `UNIDEC_BRUKER_TSF` points to a Bruker TSF `.d`
+  folder; the checks were written against `20240718_NISTmAb_5mgml_CE-MS_1.d` from the
+  public MassIVE dataset MSV000098656:
+
+  ```powershell
+  $env:UNIDEC_BRUKER_TSF = "C:\path\to\20240718_NISTmAb_5mgml_CE-MS_1.d"
+  python -m pytest -m local_data
+  ```
 
 Build strict documentation with:
 
