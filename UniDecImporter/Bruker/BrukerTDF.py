@@ -111,9 +111,11 @@ class BrukerTDFImporter(Importer):
         conn = self._td.conn
         self.metadata = {row[0]: row[1] for row in conn.execute("SELECT Key, Value FROM GlobalMetadata")}
         self.num_samples = int(self.metadata["DigitizerNumSamples"])
+        # Bruker stores both values already normalised to a 100 ms accumulation, like the
+        # spectra tdfpy returns (verified on timsTOF Pro 2 data from MassIVE MSV000102755).
         stored = {
-            int(row[0]): (float(row[1] or 0), float(row[2] or 0), float(row[3] or 0))
-            for row in conn.execute("SELECT Id, SummedIntensities, MaxIntensity, AccumulationTime FROM Frames")
+            int(row[0]): (float(row[1] or 0), float(row[2] or 0))
+            for row in conn.execute("SELECT Id, SummedIntensities, MaxIntensity FROM Frames")
         }
         frames = [self._td.frame_metadata(frame_id) for frame_id in self._td.frame_ids]
         if self._ms_level is not None:
@@ -129,15 +131,8 @@ class BrukerTDFImporter(Importer):
         self.scan_range = [int(self.scans[0]), int(self.scans[-1])]
         self.polarity = "Negative" if self._polarities[0] == "-" else "Positive"
 
-        # Stored chromatogram values are raw digitizer sums; scale them to 100 ms like the spectra.
-        summed, maximum = [], []
-        for frame_id in self.scans:
-            total, peak, accumulation = stored[int(frame_id)]
-            scale = 100.0 / accumulation if accumulation > 0 else 1.0
-            summed.append(total * scale)
-            maximum.append(peak * scale)
-        self._summed_intensity = np.asarray(summed)
-        self._max_intensity = np.asarray(maximum)
+        self._summed_intensity = np.asarray([stored[int(f)][0] for f in self.scans])
+        self._max_intensity = np.asarray([stored[int(f)][1] for f in self.scans])
 
         self._calibration_params = {}
         self._c1_values = []
@@ -205,7 +200,11 @@ class BrukerTDFImporter(Importer):
         return np.column_stack((self.times, self._summed_intensity))
 
     def get_bpc(self):
-        """Return the base-peak chromatogram from the per-frame maxima stored in the file."""
+        """Return the base-peak chromatogram from the per-frame maxima stored in the file.
+
+        Bruker's ``MaxIntensity`` is the most intense single peak (one mobility scan and
+        TOF sample), so it can be lower than the maximum of the mobility-summed spectrum.
+        """
         return np.column_stack((self.times, self._max_intensity))
 
     def get_eic(self, mass, mz_tol=1.0, rt_range=None):

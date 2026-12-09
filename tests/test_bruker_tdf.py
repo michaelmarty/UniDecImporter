@@ -79,7 +79,9 @@ def write_tdf(directory, frames, polarity="+"):
         record, num_peaks = _encode_frame(frame["peaks"], compress)
         offset = len(blob)
         blob += record
-        intensities = [i for scan in frame["peaks"].values() for _, i in scan] or [0]
+        # Bruker stores the frame sum and single-peak maximum normalised to 100 ms.
+        scale = 100.0 / frame.get("accumulation", 100.0)
+        intensities = [i * scale for scan in frame["peaks"].values() for _, i in scan] or [0]
         db.execute(
             "INSERT INTO Frames VALUES (?, ?, ?, 9, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1, NULL, ?, 100)",
             (frame_id, frame["time"], polarity, frame.get("msms", 0), offset, max(intensities),

@@ -3,6 +3,12 @@
 UniDecImporter itself is distributed under the BSD 3-Clause License.
 The BSD license does not apply to the bundled Thermo assemblies.
 
+## Bruker test data
+
+`TestData/Bruker` holds `analysis.*` files from the public MassIVE datasets MSV000102755
+and MSV000101488, released under CC0 1.0 Universal. Sources are listed in
+`TestData/Bruker/README.md`. Test data are not included in distributions.
+
 ## tdfpy (optional)
 
 Bruker timsTOF TIMS data are read with the separately installed

@@ -74,7 +74,6 @@ testpaths = ["tests"]
 markers = [
     "integration: exercises the bundled, full-size data files",
     "vendor: requires a locally licensed vendor runtime on Windows x86-64",
-    "local_data: needs experimental data outside the repository, located by an environment variable",
 ]
 filterwarnings = [
     "ignore:Testing an element's truth value.*:DeprecationWarning:pymzml.*",

@@ -208,6 +208,8 @@ Install the optional dependencies with `python -m pip install "UniDecImporter[br
  summed spectra, ion-mobility scans and averages on an m/z by 1/K0 grid, chromatograms,
  and MS/MS isolation windows. MS1 frames are used by default; pass `ms_level=None` for all.
 - Both Bruker readers accept `ms_level` to select MS1 or MS2 frames.
+- Tested on bundled real timsTOF data (TIMS LC-PASEF and MALDI TSF runs) from public CC0
+ MassIVE datasets; see `TestData/Bruker/README.md`.
 
 ### Version 1.0.8
 

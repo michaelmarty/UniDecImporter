@@ -11,3 +11,4 @@ TestData/**/*.cdt -diff -merge -text
 TestData/**/*.ind -diff -merge -text
 TestData/**/*.txt -diff -merge -text
 TestData/**/*.csv -diff -merge -text
+TestData/**/analysis.* -diff -merge -text
