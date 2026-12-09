@@ -15,7 +15,7 @@ license-files = [
     "THERMO_RAWFILEREADER_TERMS.md",
 ]
 authors = [{ name = "Michael T. Marty", email = "mtmarty@utexas.edu" }]
-keywords = ["mass spectrometry", "mzML", "mzXML", "CD-MS", "ion mobility"]
+keywords = ["mass spectrometry", "mzML", "mzXML", "CD-MS", "ion mobility", "Bruker", "timsTOF"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",

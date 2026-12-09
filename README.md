@@ -27,6 +27,14 @@ For Thermo RAW support on Windows x86-64, install the optional bridge too:
 python -m pip install "UniDecImporter[thermo]"
 ```
 
+For Bruker timsTOF `.d` folders on any platform, install the Bruker extra. It adds a
+zstd decoder for TSF data (built in from Python 3.14) and, on Python 3.12+, the
+[tdfpy](https://pypi.org/project/tdfpy/) package used for TIMS (TDF) data:
+
+```shell
+python -m pip install "UniDecImporter[bruker]"
+```
+
 Python 3.10–3.13 is supported on Windows, macOS, and Linux. Open formats are tested on
 x86-64 and ARM64 across these operating systems. The package includes Windows-only
 Thermo .NET assemblies as data files, but importing and using open-format readers does
@@ -135,11 +143,28 @@ Check `reader.cdms_support` and `reader.imms_support` before calling these metho
 | Method | Description |
 |---|---|
 | `get_cdms_data(scan_range=None)` | Return an `N x 5` array: m/z, intensity, scan, inverse injection time, and retention time. Some readers override the base metadata defaults. |
-| `get_imms_scan(scan)` | Return one ion-mobility scan as `N x 3` (m/z, drift time, intensity). |
+| `get_imms_scan(scan)` | Return one ion-mobility scan as `N x 3` (m/z, drift, intensity). The drift column uses the reader's native unit, such as 1/K0 (V·s/cm²) for Bruker TIMS. |
 | `get_all_imms_scans()` | Load all ion-mobility scans in scan order. |
 | `get_imms_avg_scan(scan_range=None, time_range=None, mzbins=1)` | Merge selected mobility scans into an `N x 3` array. `mzbins` sets the linear m/z bin width; a false-like value requests automatic spacing. |
 
 Calling an unsupported specialized method raises `NotImplementedError`.
+
+### Reader-specific options
+
+`get_importer` forwards keyword arguments to the selected reader. The Bruker readers
+accept:
+
+| Reader | Option | Default | Meaning |
+|---|---|---|---|
+| Bruker TSF (`analysis.tsf`) | `spectrum_type` | `"profile"` | `"profile"` returns profile spectra (falls back to line spectra when the file has none); `"line"` returns Bruker's centroided line spectra. |
+| Bruker TSF | `ms_level` | `None` | `1` or `2` keeps only frames of that MS level; `None` keeps every frame. |
+| Bruker TIMS (`analysis.tdf`) | `ms_level` | `1` | MS1 frames only by default; `2` for PASEF/diaPASEF MS/MS frames, `None` for every frame. |
+
+Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
+sum each frame over mobility for ordinary spectra, and report intensities normalised to a
+100 ms accumulation. The mzML, Thermo, and Bruker TIMS readers also provide
+`get_isolation_mz_width(scan)`, which returns the precursor isolation m/z and width of
+an MS/MS scan (for Bruker TIMS, of the frame's first isolation window).
 
 ### Construction and resource management
 

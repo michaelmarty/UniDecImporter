@@ -14,6 +14,12 @@ written consent. The authoritative license is packaged as
 Waters and Agilent binaries remain excluded. Users must obtain them from their vendors
 and comply with their licenses.
 
+Bruker timsTOF data are read without any Bruker software. TIMS (TDF) support uses the
+MIT-licensed [tdfpy](https://pypi.org/project/tdfpy/) package, which is installed
+separately through the `bruker` extra and is not bundled. The Bruker files in the
+repository's `TestData/Bruker` come from public MassIVE datasets released under CC0 and
+are not included in distributions.
+
 The readable Thermo terms and complete third-party notices are documented in
 [`THERMO_RAWFILEREADER_TERMS.md`](https://github.com/michaelmarty/UniDecImporter/blob/main/THERMO_RAWFILEREADER_TERMS.md)
 and

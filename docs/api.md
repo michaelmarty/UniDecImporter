@@ -68,13 +68,32 @@ for every reader that implements `get_all_scans()`.
 
 - `get_cdms_data(scan_range=None)` returns `N x 5`: m/z, intensity, scan, inverse
   injection time, and retention time.
-- `get_imms_scan(scan)` returns one `N x 3` m/z, drift-time, intensity array.
+- `get_imms_scan(scan)` returns one `N x 3` m/z, drift-time, intensity array. The drift
+  column is in the reader's native mobility unit: drift bins or time for Waters and mzML,
+  1/K0 (V·s/cm²) for Bruker TIMS.
 - `get_all_imms_scans()` returns every ion-mobility scan in order.
 - `get_imms_avg_scan(scan_range=None, time_range=None, mzbins=1)` merges mobility scans;
   `mzbins` is the linear m/z bin width.
 
 Check `cdms_support` or `imms_support` first. Unsupported operations raise
 `NotImplementedError`.
+
+### Reader-specific options
+
+`get_importer` forwards keyword arguments to the selected reader. The Bruker readers
+accept:
+
+| Reader | Option | Default | Meaning |
+|---|---|---|---|
+| Bruker TSF (`analysis.tsf`) | `spectrum_type` | `"profile"` | `"profile"` returns profile spectra (falls back to line spectra when the file has none); `"line"` returns Bruker's centroided line spectra. |
+| Bruker TSF | `ms_level` | `None` | `1` or `2` keeps only frames of that MS level; `None` keeps every frame. |
+| Bruker TIMS (`analysis.tdf`) | `ms_level` | `1` | MS1 frames only by default; `2` for PASEF/diaPASEF MS/MS frames, `None` for every frame. |
+
+Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
+sum each frame over mobility for ordinary spectra, and report intensities normalised to a
+100 ms accumulation. The mzML, Thermo, and Bruker TIMS readers also provide
+`get_isolation_mz_width(scan)`, which returns the precursor isolation m/z and width of
+an MS/MS scan (for Bruker TIMS, of the frame's first isolation window).
 
 ### Lifetime
 

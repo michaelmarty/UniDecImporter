@@ -6,6 +6,10 @@ Install from PyPI:
 python -m pip install UniDecImporter
 ```
 
+Some readers need optional dependencies. `UniDecImporter[bruker]` adds Bruker timsTOF
+support on every platform (TIMS data need Python 3.12+), and `UniDecImporter[vendor]`
+adds the Windows x86-64 bridge for Thermo and Agilent; see [Formats and platforms](formats.md).
+
 The factory accepts strings and path-like objects:
 
 ```python
