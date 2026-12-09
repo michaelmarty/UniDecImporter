@@ -55,6 +55,7 @@ not load them.
 | Waters RAW directory | LC-MS, IM-MS | Windows x86-64 only | Waters MassLynx SDK |
 | Agilent `.d` | LC-MS, MS/MS | Windows x86-64 only | Agilent MassHunter Data Access SDK + pythonnet |
 | Bruker timsTOF `.d` (TSF, no TIMS) | LC-MS, profile and line spectra | Windows, macOS, Linux | Python sqlite3 + zstandard (`[bruker]` extra; stdlib on Python 3.14+) |
+| Bruker timsTOF `.d` (TDF, TIMS) | LC-MS, IM-MS | Windows, macOS (ARM64), Linux; Python 3.12+ | tdfpy (`[bruker]` extra) |
 
 NPZ single-scan files must contain an array named `data`. Numeric arrays load without
 pickle support. Legacy CD-MS files with object-backed `data` arrays are also supported,
@@ -195,6 +196,18 @@ See the [documentation](https://michaelmarty.github.io/UniDecImporter/),
 for full details.
 
 ## Change Log
+
+### Version 1.1.0
+
+Added Bruker timsTOF support, read directly from the `.d` folder with no Bruker SDK.
+Install the optional dependencies with `python -m pip install "UniDecImporter[bruker]"`.
+- TSF data (TIMS off): profile spectra by default or line spectra with
+ `spectrum_type="line"`, with Bruker's per-frame temperature correction of the m/z
+ calibration (about 20 ppm/K without it).
+- TDF data (TIMS on) through the MIT-licensed `tdfpy` package (Python 3.12+): mobility-
+ summed spectra, ion-mobility scans and averages on an m/z by 1/K0 grid, chromatograms,
+ and MS/MS isolation windows. MS1 frames are used by default; pass `ms_level=None` for all.
+- Both Bruker readers accept `ms_level` to select MS1 or MS2 frames.
 
 ### Version 1.0.8
 

@@ -60,7 +60,7 @@ class ImporterFactory:
         ----------
         file_path : str or os.PathLike
             Mass-spectrometry file, or a Waters ``.raw``, Agilent ``.d``, or Bruker
-            timsTOF TSF ``.d`` directory.
+            timsTOF ``.d`` (TSF or TIMS/TDF) directory.
         **kwargs
             Options forwarded to the selected reader.
 
@@ -106,10 +106,12 @@ class ImporterFactory:
                         f"The Bruker reader could not load a zstd decompressor: {error}"
                     ) from error
             if bruker_kind == "tdf":
-                raise UnsupportedFormatError(
-                    "Bruker timsTOF TIMS data (analysis.tdf) are not supported yet; only "
-                    f"TSF data acquired without TIMS can be read: {file_path}"
-                )
+                from .Bruker.BrukerTDF import BrukerTDFImporter
+
+                try:
+                    return BrukerTDFImporter(str(path), **kwargs)
+                except ImportError as error:
+                    raise VendorReaderUnavailableError(str(error)) from error
             if bruker_kind == "baf":
                 raise UnsupportedFormatError(
                     "Bruker BAF data (analysis.baf) are not supported; convert to mzML "

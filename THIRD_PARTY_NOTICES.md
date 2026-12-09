@@ -3,6 +3,13 @@
 UniDecImporter itself is distributed under the BSD 3-Clause License.
 The BSD license does not apply to the bundled Thermo assemblies.
 
+## tdfpy (optional)
+
+Bruker timsTOF TIMS data are read with the separately installed
+[tdfpy](https://pypi.org/project/tdfpy/) package (MIT License, Copyright (c) 2023
+Patrick Garrett). It is not bundled. The TSF reader's m/z temperature correction follows
+the same published calibration model and is tested against tdfpy.
+
 ## Thermo RawFileReader
 
 Thermo support uses Thermo Fisher Scientific's RawFileReader .NET assemblies and

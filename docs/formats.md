@@ -15,10 +15,22 @@
   Profile spectra are returned by default; pass `spectrum_type="line"` for Bruker's
   centroided line spectra. Averaging sums profile frames on their shared digitizer grid.
   Install a zstd decoder with `python -m pip install "UniDecImporter[bruker]"` (Python 3.14+
-  has one built in). m/z values use the file's calibration (model 1) without Bruker's
-  small temperature compensation, so expect offsets of a few ppm. TIMS data
-  (`analysis.tdf`) and BAF data (`analysis.baf`) raise `UnsupportedFormatError`.
-  Agilent `.d` folders, which have no `analysis.*` file, still use the Agilent reader.
+  has one built in). m/z values use the file's calibration (model 1) with Bruker's
+  per-frame temperature correction; averaged profiles use the intensity-weighted mean
+  correction of the summed frames. Pass `ms_level=1` or `ms_level=2` to keep only those
+  frames.
+- Bruker timsTOF `.d` folders acquired with TIMS (`analysis.tdf` + `analysis.tdf_bin`):
+  read through the MIT-licensed [tdfpy](https://pypi.org/project/tdfpy/) package, which
+  decodes frames and applies the m/z and 1/K0 calibrations without a Bruker SDK. It needs
+  Python 3.12+ and is installed by the `[bruker]` extra (except on Intel macOS, where its
+  numba dependency has no wheels). Spectra and averages sum each frame over mobility; the
+  ion-mobility methods return m/z, 1/K0 (V·s/cm²), and intensity, and
+  `get_imms_avg_scan` sums frames on the native scan/TOF grid before binning. Intensities
+  are normalised to a 100 ms accumulation, as in Bruker software. Only MS1 frames are
+  exposed by default; pass `ms_level=None` for every frame or `ms_level=2` for MS/MS,
+  whose isolation window `get_isolation_mz_width` reports.
+- Bruker BAF data (`analysis.baf`) raise `UnsupportedFormatError`. Agilent `.d` folders,
+  which have no `analysis.*` file, still use the Agilent reader.
 
 These readers are tested on Windows, macOS, and Linux. Continuous integration covers
 x86-64 and ARM64: both architectures on macOS, plus native ARM64 jobs on Linux and

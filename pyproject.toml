@@ -37,13 +37,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "pytest-cov>=5", "zstandard>=0.21; python_version < '3.14'"]
+test = ["pytest>=8", "pytest-cov>=5", "zstandard>=0.21; python_version < '3.14'", "tdfpy>=5.2; python_version >= '3.12' and (sys_platform != 'darwin' or platform_machine != 'x86_64')"]
 docs = ["mkdocs>=1.6"]
 release = ["build>=1.2", "twine>=5"]
 thermo = ["pythonnet>=3.0; platform_system == 'Windows' and platform_machine == 'AMD64'"]
 agilent = ["pythonnet>=3.0; platform_system == 'Windows' and platform_machine == 'AMD64'"]
-bruker = ["zstandard>=0.21; python_version < '3.14'"]
-vendor = ["pythonnet>=3.0; platform_system == 'Windows' and platform_machine == 'AMD64'"]
+bruker = ["zstandard>=0.21; python_version < '3.14'", "tdfpy>=5.2; python_version >= '3.12' and (sys_platform != 'darwin' or platform_machine != 'x86_64')"]
+vendor = [
+    "pythonnet>=3.0; platform_system == 'Windows' and platform_machine == 'AMD64'",
+    "zstandard>=0.21; python_version < '3.14'",
+    "tdfpy>=5.2; python_version >= '3.12' and (sys_platform != 'darwin' or platform_machine != 'x86_64')",
+]
 
 [project.urls]
 Homepage = "https://github.com/michaelmarty/UniDecImporter"

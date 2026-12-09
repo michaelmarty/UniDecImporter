@@ -32,14 +32,51 @@ def test_calibration_rejects_unknown_model():
         MzCalibration(**{**CAL, "model_type": 2})
 
 
+def zstd_compress():
+    """Return a zstd compressor: the stdlib one on Python 3.14+, else ``zstandard``."""
+    try:
+        from compression import zstd
+
+        return zstd.compress
+    except ImportError:
+        zstandard = pytest.importorskip("zstandard")
+        return zstandard.ZstdCompressor().compress
+
+
+def test_temperature_correction_shifts_c1_by_ppm():
+    calibration = MzCalibration(**CAL, t1=25.0, t2=22.0, dc1=20.0, dc2=-5.0)
+    assert calibration.c1_at(25.0, 22.0) == calibration.c1
+    assert calibration.c1_at() == calibration.c1
+    expected = calibration.c1 * (1 - 1e-6 * (20.0 * 1.0 - 5.0 * 2.0))
+    assert calibration.c1_at(26.0, 24.0) == pytest.approx(expected, rel=1e-15)
+    shifted = calibration.index_to_mz(1500.0, 26.0, 24.0)
+    assert shifted == pytest.approx(calibration.index_to_mz(1500.0, c1=expected), rel=1e-15)
+    # m/z scales with C1, so the shift is about the drift in ppm.
+    ppm = (shifted / calibration.index_to_mz(1500.0) - 1) * 1e6
+    assert ppm == pytest.approx(-10.0, abs=0.01)
+    assert calibration.mz_to_index(shifted, 26.0, 24.0) == pytest.approx(1500.0)
+
+
+def test_calibration_matches_tdfpy():
+    tdfpy_calibration = pytest.importorskip("tdfpy.calibration")
+    ours = MzCalibration(**CAL, t1=25.0, t2=22.0, dc1=20.0, dc2=-5.0)
+    theirs = tdfpy_calibration.MzCalibration(
+        1, CAL["timebase"], CAL["delay"], 25.0, 22.0, 20.0, -5.0, CAL["c0"], CAL["c1"], CAL["c2"]
+    )
+    indices = np.linspace(0, 400000, 9)
+    mz = np.array([500.0, 2000.0, 8000.0])
+    for temps in [(25.0, 22.0), (25.7, 21.4), (23.0, 24.0)]:
+        np.testing.assert_allclose(ours.index_to_mz(indices, *temps), theirs.index_to_mz(indices, *temps), rtol=1e-12)
+        np.testing.assert_allclose(ours.mz_to_index(mz, *temps), theirs.mz_to_index(mz, *temps), rtol=1e-12)
+
+
 def _shuffle_u32(values):
     return np.asarray(values, dtype="<u4").view(np.uint8).reshape(-1, 4).T.tobytes()
 
 
-def write_tsf(directory, frames, polarity="+", profile=True):
+def write_tsf(directory, frames, polarity="+", profile=True, line=True, temperatures=None, msms_types=None):
     """Write a minimal TSF ``.d`` folder; *frames* is a list of (time_s, line_idx, line_int, profile)."""
-    zstandard = pytest.importorskip("zstandard")
-    compressor = zstandard.ZstdCompressor()
+    compress = zstd_compress()
     directory.mkdir()
     db = sqlite3.connect(directory / "analysis.tsf")
     db.executescript("""
@@ -52,18 +89,24 @@ def write_tsf(directory, frames, polarity="+", profile=True):
     """)
     db.executemany("INSERT INTO GlobalMetadata VALUES (?, ?)", [
         ("SchemaType", "TSF"), ("TimsCompressionType", "3"), ("DigitizerNumSamples", str(NUM_SAMPLES)),
-        ("HasLineSpectra", "1"), ("HasProfileSpectra", "1" if profile else "0"),
+        ("HasLineSpectra", "1" if line else "0"), ("HasProfileSpectra", "1" if profile else "0"),
     ])
     db.execute("INSERT INTO MzCalibration VALUES (1, 1, ?, ?, 25, 22, 20, 0, ?, ?, ?, 0, 0)",
                (CAL["timebase"], CAL["delay"], CAL["c0"], CAL["c1"], CAL["c2"]))
     blob = bytearray(b"\0" * 64)
     for frame_id, (time_s, line_idx, line_int, profile_values) in enumerate(frames, start=1):
-        line = compressor.compress(np.asarray(line_idx, "<f8").tobytes() + np.asarray(line_int, "<f4").tobytes())
-        prof = compressor.compress(_shuffle_u32(profile_values)) if profile else b""
+        if line:
+            line_block = compress(np.asarray(line_idx, "<f8").tobytes() + np.asarray(line_int, "<f4").tobytes())
+        else:
+            line_block = b""
+        prof = compress(_shuffle_u32(profile_values)) if profile else b""
         offset = len(blob)
-        blob += struct.pack("<II", 8 + len(line) + len(prof), len(line)) + line + prof
-        db.execute("INSERT INTO Frames VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, 1, 25, 22, 1)",
-                   (frame_id, time_s, polarity, offset, int(max(line_int)), int(sum(line_int)), len(line_idx)))
+        blob += struct.pack("<II", 8 + len(line_block) + len(prof), len(line_block)) + line_block + prof
+        t1, t2 = temperatures[frame_id - 1] if temperatures else (25, 22)
+        msms = msms_types[frame_id - 1] if msms_types else 0
+        db.execute("INSERT INTO Frames VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, 1, ?, ?, 1)",
+                   (frame_id, time_s, polarity, msms, offset, int(max(line_int)), int(sum(line_int)),
+                    len(line_idx) if line else 0, t1, t2))
     db.commit()
     db.close()
     (directory / "analysis.tsf_bin").write_bytes(bytes(blob))
@@ -173,13 +216,84 @@ def test_reader_does_not_write_into_data_folder(tsf_dir):
     assert sorted(p.name for p in tsf_dir.iterdir()) == before
 
 
-@pytest.mark.parametrize(("filename", "message"), [("analysis.tdf", "TIMS"), ("analysis.baf", "BAF")])
-def test_unsupported_bruker_kinds_are_explicit(tmp_path, filename, message):
+def test_baf_is_explicitly_unsupported(tmp_path):
     path = tmp_path / "sample.d"
     path.mkdir()
-    (path / filename).write_bytes(b"")
-    with pytest.raises(UnsupportedFormatError, match=message):
+    (path / "analysis.baf").write_bytes(b"")
+    with pytest.raises(UnsupportedFormatError, match="BAF"):
         get_importer(path)
+
+
+def test_frame_temperatures_correct_mz(tmp_path):
+    frames = [(6.0, [1500.5], [10.0], _profile({1500: 40})), (12.0, [1500.5], [10.0], _profile({1500: 40}))]
+    path = write_tsf(tmp_path / "warm.d", frames, temperatures=[(25, 22), (26, 22)])
+    calibration = MzCalibration(**CAL, t1=25, t2=22, dc1=20, dc2=0)
+    with get_importer(path, spectrum_type="line") as importer:
+        cool = importer.get_single_scan(1)[0, 0]
+        warm = importer.get_single_scan(2)[0, 0]
+    assert cool == pytest.approx(calibration.index_to_mz(1500.5), rel=1e-12)
+    assert warm == pytest.approx(calibration.index_to_mz(1500.5, 26, 22), rel=1e-12)
+    assert (warm / cool - 1) * 1e6 == pytest.approx(-20.0, abs=0.01)
+    with get_importer(path) as importer:
+        scan = importer.get_single_scan(2)
+        average = importer.get_avg_scan()
+    assert scan[np.argmax(scan[:, 1]), 0] == pytest.approx(calibration.index_to_mz(1500, 26, 22), rel=1e-12)
+    # Equal-intensity frames at +0 and +1 K average to the +0.5 K calibration.
+    assert average[np.argmax(average[:, 1]), 0] == pytest.approx(
+        calibration.index_to_mz(1500, 25.5, 22), rel=1e-12)
+
+
+def test_line_average_divides_by_all_selected_frames(tsf_dir):
+    with get_importer(tsf_dir, spectrum_type="line") as importer:
+        summed = importer.get_avg_scan(sum_mode=True)
+        average = importer.get_avg_scan()
+    assert average[:, 1] == pytest.approx(summed[:, 1] / 3)
+
+
+def test_ms_level_filter(tmp_path):
+    frames = [(6.0, [100.0], [3.0], _profile({100: 3})), (12.0, [200.0], [4.0], _profile({200: 4})),
+              (18.0, [300.0], [5.0], _profile({300: 5}))]
+    path = write_tsf(tmp_path / "msms.d", frames, msms_types=[0, 2, 0])
+    with get_importer(path) as importer:
+        assert list(importer.levels) == [1, 2, 1]
+    with get_importer(path, ms_level=1) as importer:
+        assert list(importer.scans) == [1, 3]
+        assert importer.get_tic()[:, 1] == pytest.approx([3, 5])
+    with get_importer(path, ms_level=2) as importer:
+        assert list(importer.scans) == [2]
+    with pytest.raises(ValueError, match="no matching frames"):
+        BrukerTSFImporter(str(path), ms_level=3)
+
+
+def test_eic_uses_profile_when_file_has_no_line_spectra(tmp_path):
+    frames = [(6.0, [1500.0], [40.0], _profile({1500: 40})), (12.0, [100.0], [8.0], _profile({100: 8}))]
+    path = write_tsf(tmp_path / "profile_only.d", frames, line=False)
+    mz = MzCalibration(**CAL).index_to_mz(1500)
+    with get_importer(path) as importer:
+        assert not importer.has_line
+        eic = importer.get_eic(mz, mz_tol=0.5)
+    with pytest.raises(ValueError, match="no line spectra"):
+        BrukerTSFImporter(str(path), spectrum_type="line")
+    assert eic[:, 1] == pytest.approx([80, 0])  # 20 + 40 + 20 inside the window
+
+
+def test_corrupt_frame_header_is_reported(tsf_dir):
+    path = tsf_dir / "analysis.tsf_bin"
+    data = bytearray(path.read_bytes())
+    data[64:72] = struct.pack("<II", 4, 0)  # frame 1: length shorter than the header itself
+    path.write_bytes(bytes(data))
+    with get_importer(tsf_dir) as importer:
+        with pytest.raises(ValueError, match="corrupt header"):
+            importer.get_single_scan(1)
+        assert len(importer.get_single_scan(2))
+
+
+def test_truncated_frame_is_reported(tsf_dir):
+    path = tsf_dir / "analysis.tsf_bin"
+    path.write_bytes(path.read_bytes()[:-5])
+    with get_importer(tsf_dir) as importer:
+        with pytest.raises(ValueError, match="truncated"):
+            importer.get_single_scan(3)
 
 
 def test_missing_zstd_reports_unavailable_reader(tsf_dir, monkeypatch):
