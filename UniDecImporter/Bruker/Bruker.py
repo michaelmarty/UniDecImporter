@@ -31,7 +31,7 @@ from urllib.parse import quote
 import numpy as np
 
 from ..Importer import Importer
-from ..ImportTools import merge_spectra
+from ..ImportTools import lintegrate, merge_spectra
 
 SUPPORTED_COMPRESSION_TYPES = {"3"}
 
@@ -396,8 +396,8 @@ class BrukerTSFImporter(Importer):
 
         Profile frames share a sample grid, so they are summed sample by sample and the
         grid is converted to m/z with the intensity-weighted mean temperature correction
-        of the summed frames; no interpolation is involved. Line spectra are merged with
-        the shared interpolation used by the other readers. Averages divide by the number
+        of the summed frames; no interpolation is involved. Line spectra are summed at
+        their calibrated masses or on the requested linear bins. Averages divide by the number
         of selected frames in both modes.
         """
         indices = self._selected_indices(scan_range, time_range)
@@ -411,9 +411,20 @@ class BrukerTSFImporter(Importer):
                 accumulator.add(key, intensity, self._c1(index))
             spectra = accumulator.spectra(lambda key, c1: self._profile_axis(*key, c1))
         else:
-            spectra = [s for s in (self.get_single_scan(self.scans[i]) for i in indices) if len(s)]
-            if len(spectra) > 1:
-                spectra = [merge_spectra(spectra, type="Interpolate")]
+            peaks = np.concatenate([self.get_single_scan(self.scans[i]) for i in indices])
+            if not len(peaks):
+                return peaks
+            if mzbins:
+                width = float(mzbins)
+                if width <= 0:
+                    raise ValueError("mzbins must be positive")
+                low, high = peaks[:, 0].min(), peaks[:, 0].max()
+                axis = low + np.arange(int(np.floor((high - low) / width + 0.5)) + 1) * width
+                data = lintegrate(peaks, axis)
+            else:
+                masses, inverse = np.unique(peaks[:, 0], return_inverse=True)
+                data = np.column_stack((masses, np.bincount(inverse, weights=peaks[:, 1])))
+            return merge_group_spectra([data], len(indices), sum_mode, None)
         return merge_group_spectra(spectra, len(indices), sum_mode, mzbins)
 
     def get_tic(self):

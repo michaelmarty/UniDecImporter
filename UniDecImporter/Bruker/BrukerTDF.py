@@ -272,7 +272,7 @@ class BrukerTDFImporter(Importer):
             if group is None:
                 group = groups[key] = [_SparseSum(), 0.0, 0.0, frame_id]
             scan_numbers, tof, intensity = self._td.read_frame_arrays(frame_id)
-            group[0].add(scan_numbers * self.num_samples + tof, intensity)
+            group[0].add(scan_numbers.astype(np.int64) * self.num_samples + tof, intensity)
             weight = float(np.sum(intensity, dtype=np.float64))
             group[1] += weight
             group[2] += weight * self._c1_values[index]
@@ -288,7 +288,10 @@ class BrukerTDFImporter(Importer):
             rows.append(np.column_stack((mz, ook0, values)))
         if not rows:
             return np.empty((0, 3))
-        return merge_im_spectra([np.concatenate(rows)], mzbins=mzbins)
+        peaks = np.concatenate(rows)
+        if not mzbins:
+            peaks = peaks[np.argsort(peaks[:, 0])]
+        return merge_im_spectra([peaks], mzbins=mzbins, min_points=1)
 
     def close(self):
         """Close the tdfpy reader."""

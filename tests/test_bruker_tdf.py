@@ -188,6 +188,9 @@ def test_imms_scan_matches_tdfpy_conversions(tdf_dir, timsdata):
 
 
 def test_imms_average_grid(tdf_dir, timsdata):
+    with get_importer(tdf_dir, ms_level=2) as reader:
+        for bins in (1, None):
+            assert reader.get_imms_avg_scan(mzbins=bins)[:, 2].sum() == pytest.approx(7)
     with get_importer(tdf_dir) as importer:
         grid = importer.get_imms_avg_scan(mzbins=1)
         first = importer.get_imms_avg_scan(scan_range=(1, 1), mzbins=1)

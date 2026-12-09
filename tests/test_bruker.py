@@ -178,6 +178,9 @@ def test_line_mode_reads_centroids(tsf_dir):
         assert scan[:, 1] == pytest.approx([30.0, 20.0])
         assert len(importer.get_all_scans()) == 3
         assert importer.get_single_scan(2, threshold=25)[:, 1] == pytest.approx([30.0])
+        for bins in (None, 1):
+            assert importer.get_avg_scan(mzbins=bins, sum_mode=True)[:, 1].sum() == pytest.approx(105)
+            assert importer.get_avg_scan(mzbins=bins)[:, 1].sum() == pytest.approx(35)
 
 
 def test_chromatograms(tsf_dir):

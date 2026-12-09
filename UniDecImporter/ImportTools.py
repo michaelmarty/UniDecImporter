@@ -277,7 +277,7 @@ def get_resolution_im(data):
     resolutions = safedivide(diffs[:, 0], diffs[:, 1])
     return np.median(resolutions)
 
-def merge_im_spectra(datalist, mzbins=None, type="Integrate"):
+def merge_im_spectra(datalist, mzbins=None, type="Integrate", *, min_points=3):
     """
     Merge together a list of ion mobility data.
     Interpolates each data set in the list to a new nonlinear axis with the median resolution of the first element.
@@ -301,8 +301,14 @@ def merge_im_spectra(datalist, mzbins=None, type="Integrate"):
     # Then, create a dummy axis with the average resolution.
     # Otherwise, create a dummy axis with the specified m/z bin size.
     if mzbins is None or float(mzbins) == 0:
-        resolution = get_resolution_im(datalist[maxlenpos])
-        mzaxis = nonlinear_axis(np.amin(concat[:, 0]), np.amax(concat[:, 0]), resolution)
+        low, high = np.min(concat[:, 0]), np.max(concat[:, 0])
+        if low == high:
+            mzaxis = np.array([low])
+        else:
+            resolution = get_resolution_im(datalist[maxlenpos])
+            mzaxis = nonlinear_axis(low, high, resolution)
+            if len(mzaxis) == 1 or high > mzaxis[-1] + (mzaxis[-1] - mzaxis[-2]) / 2:
+                mzaxis = np.append(mzaxis, high)
     else:
         if float(mzbins) < 0:
             raise ValueError("mzbins must be non-negative")
@@ -335,7 +341,7 @@ def merge_im_spectra(datalist, mzbins=None, type="Integrate"):
     # Loop through the data and resample it to match the template, either by integration or interpolation
     # Sum the resampled data into the template.
     for d in datalist:
-        if len(d) > 2:
+        if len(d) >= min_points:
             if type == "Interpolate":
                 raise ValueError("2D interpolation is not supported; use type='Integrate'")
             elif type == "Integrate":
