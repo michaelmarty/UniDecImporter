@@ -26,7 +26,7 @@ class VendorReaderUnavailableError(UniDecImporterError):
 
 OPEN_FORMATS = (".mzxml", ".mzml", ".mzml.gz", ".gz", ".txt", ".dat", ".csv", ".tsv",
                 ".xlsx", ".npz", ".i2ms", ".dmt", ".bin")
-VENDOR_FORMATS = (".raw", ".d")
+VENDOR_FORMATS = (".raw", ".d", ".wiff")
 recognized_types = list(VENDOR_FORMATS + OPEN_FORMATS)
 
 
@@ -60,7 +60,7 @@ class ImporterFactory:
         ----------
         file_path : str or os.PathLike
             Mass-spectrometry file, or a Waters ``.raw``, Agilent ``.d``, or Bruker
-            timsTOF ``.d`` (TSF or TIMS/TDF) or BAF ``.d`` directory.
+            timsTOF ``.d`` (TSF or TIMS/TDF) or BAF ``.d`` directory, or a Sciex ``.wiff`` file.
         **kwargs
             Options forwarded to the selected reader.
 
@@ -131,6 +131,23 @@ class ImporterFactory:
                 raise VendorReaderUnavailableError(
                     f"The Agilent reader could not load its vendor runtime: {error}"
                 ) from error
+        if ending == ".wiff":
+            if not _is_windows_x64():
+                raise _vendor_platform_error("Sciex")
+            if not path.is_file():
+                raise FileNotFoundError(file_path)
+            try:
+                from .Sciex.Sciex import SciexImporter
+
+                return SciexImporter(str(path), **kwargs)
+            except (ImportError, OSError) as error:
+                raise VendorReaderUnavailableError(
+                    f"The Sciex reader could not load its vendor runtime: {error}"
+                ) from error
+        if ending == ".wiff2":
+            raise UnsupportedFormatError(
+                f"Sciex .wiff2 files are not supported; open the matching .wiff file instead: {file_path}"
+            )
         if ending == ".mzxml":
             return MZXMLImporter(str(path), **kwargs)
         if ending in {".mzml", ".mzml.gz", ".gz"}:

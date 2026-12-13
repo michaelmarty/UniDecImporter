@@ -14,6 +14,9 @@ written consent. The authoritative license is packaged as
 Waters and Agilent binaries remain excluded. Users must obtain them from their vendors
 and comply with their licenses.
 
+Sciex `.wiff` data are read through Sciex's proprietary Clearcore2 assemblies and the
+BlaisWiff/WiffReaderCOM wrapper, which this project does not redistribute.
+
 Bruker BAF data are read through Bruker's proprietary baf2sql library, which this project
 does not redistribute. Users obtain it from Bruker or with ProteoWizard and comply with its
 license.

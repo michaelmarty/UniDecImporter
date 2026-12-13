@@ -93,6 +93,8 @@ accept:
 | Bruker BAF | `cache` | `"temp"` | `"temp"` builds baf2sql's SQLite cache in a temporary copy so nothing is written into the `.d` folder; `"inplace"` builds and reuses `analysis.sqlite` in the `.d` folder. |
 | Bruker BAF | `ignore_calibrator_ami` | `False` | `True` ignores a recalibration stored in `Calibrator.ami`. |
 | Bruker BAF | `library_path` | `None` | Explicit path to Bruker's baf2sql library. |
+| Sciex `.wiff` | `sample` | `None` | Zero-based sample index; `None` uses the first sample. |
+| Sciex `.wiff` | `experiment` | `None` | Zero-based experiment index; `None` uses the first full-scan (non-MRM) experiment. |
 
 Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
 sum each frame over mobility for ordinary spectra, and report intensities normalised to a

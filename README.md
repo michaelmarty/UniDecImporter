@@ -40,6 +40,12 @@ maXis, impact, micrOTOF and amaZon instruments) are read through Bruker's propri
 `baf2sql` library, which is not redistributed. Install ProteoWizard (which ships
 `baf2sql_c.dll`) or set `BAF2SQL_DLL` to the library or its folder.
 
+Sciex `.wiff` files (TripleTOF, ZenoTOF, X500 and other Analyst/SCIEX OS instruments) are
+read through Sciex's Clearcore2 assemblies and the BlaisWiff/WiffReaderCOM wrapper, loaded
+with pythonnet (`[vendor]` extra). None of them are redistributed. Put them in the
+git-ignored `vendor\Sciex` folder or set `SCIEX_WIFF_DIR` to their folder; keep the
+`.wiff.scan` file next to the `.wiff`.
+
 Python 3.10–3.13 is supported on Windows, macOS, and Linux. Open formats are tested on
 x86-64 and ARM64 across these operating systems. The package includes Windows-only
 Thermo .NET assemblies as data files, but importing and using open-format readers does
@@ -70,6 +76,7 @@ not load them.
 | Bruker timsTOF `.d` (TSF, no TIMS) | LC-MS, profile and line spectra | Windows, macOS, Linux | Python sqlite3 + zstandard (`[bruker]` extra; stdlib on Python 3.14+) |
 | Bruker timsTOF `.d` (TDF, TIMS) | LC-MS, IM-MS | Windows, macOS (ARM64), Linux; Python 3.12+ | tdfpy (`[bruker]` extra) |
 | Bruker BAF `.d` (solariX/scimaX FTICR, maXis, impact, ...) | LC-MS, MS/MS, profile and line spectra | Windows x86-64 (Linux `libbaf2sql_c.so` untested) | Bruker baf2sql library (not bundled; ships with ProteoWizard) |
+| Sciex `.wiff` (+ `.wiff.scan`) | LC-MS, profile spectra | Windows x86-64 only | Sciex Clearcore2 + BlaisWiff/WiffReaderCOM assemblies (not bundled) + pythonnet |
 
 NPZ single-scan files must contain an array named `data`. Numeric arrays load without
 pickle support. Legacy CD-MS files with object-backed `data` arrays are also supported,
@@ -81,10 +88,12 @@ terms. Waters and Agilent SDK licenses do not permit this project to redistribut
 binaries, so users must obtain them separately. Set `THERMO_RAW_FILE_READER_DIR` to
 override the bundled Thermo assembly directory, `MASSLYNX_RAW_DLL` to a licensed Waters
 DLL, `AGILENT_DA_SDK_DIR` to a licensed Agilent Data Access assembly directory, or
-`BAF2SQL_DLL` to Bruker's baf2sql library (or its folder). When unset, the Waters, Agilent
-and Bruker BAF readers look in the git-ignored `vendor\Waters`, `vendor\Agilent` and
-`vendor\Bruker` folders of a source checkout first; the BAF reader then tries a
-ProteoWizard installation.
+`BAF2SQL_DLL` to Bruker's baf2sql library (or its folder), or `SCIEX_WIFF_DIR` to the Sciex
+assembly folder. When unset, the Waters, Agilent, Bruker BAF and Sciex readers look in the
+git-ignored `vendor\Waters`, `vendor\Agilent`, `vendor\Bruker` and `vendor\Sciex` folders
+of a source checkout first; the BAF reader then tries a ProteoWizard installation. .NET
+assemblies (Agilent, Sciex) must be on a local disk: .NET refuses to load them from a
+network share.
 Unsupported platforms and missing runtimes raise `VendorReaderUnavailableError` with an
 actionable message.
 
@@ -173,6 +182,8 @@ accept:
 | Bruker BAF | `cache` | `"temp"` | `"temp"` builds baf2sql's SQLite cache in a temporary copy so nothing is written into the `.d` folder; `"inplace"` builds and reuses `analysis.sqlite` in the `.d` folder. |
 | Bruker BAF | `ignore_calibrator_ami` | `False` | `True` ignores a recalibration stored in `Calibrator.ami`. |
 | Bruker BAF | `library_path` | `None` | Explicit path to Bruker's baf2sql library. |
+| Sciex `.wiff` | `sample` | `None` | Zero-based sample index; `None` uses the first sample. |
+| Sciex `.wiff` | `experiment` | `None` | Zero-based experiment index; `None` uses the first full-scan (non-MRM) experiment. |
 
 Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
 sum each frame over mobility for ordinary spectra, and report intensities normalised to a
@@ -236,6 +247,19 @@ for full details.
 
 ## Change Log
 
+### Version 1.3.0
+
+Added a Sciex `.wiff` reader, so TripleTOF, ZenoTOF, X500 and other Sciex data open with
+`get_importer`.
+
+- Reads through Sciex's Clearcore2 assemblies and the BlaisWiff/WiffReaderCOM wrapper with
+  pythonnet. The assemblies are not bundled; they are found through `SCIEX_WIFF_DIR` or the
+  private `vendor/Sciex` folder, and must be on a local disk.
+- Opens the first full-scan (non-MRM) experiment by default; `sample=` and `experiment=`
+  choose others. Provides native TIC and EIC.
+- `.wiff2` files raise a clear error pointing to the matching `.wiff`.
+- Adds a CC0 ZenoTOF 7600 intact NISTmAb test file (PRIDE PXD054948) in `TestData/Sciex`.
+
 ### Version 1.2.0
 
 Added a Bruker BAF reader (`analysis.baf`), so solariX, scimaX and apex FTICR data, as well
@@ -293,7 +317,7 @@ Fixed bugs identifed along the way, including:
 
 Added in some additional testing scripts.
 
-Created a vendors folder for DLLs from the vendors. You can add your DLLs here if you have them. You may need to unblock them to get it to work. Sciex and Bruker are provided for future testing but are not implemented.
+Created a vendors folder for DLLs from the vendors. You can add your DLLs here if you have them. You may need to unblock them to get it to work. Sciex and Bruker are provided for future testing but are not implemented. (Both now have readers.)
 
 ### Version 1.0.5
 

@@ -74,6 +74,23 @@ folder (pass `cache="inplace"` to keep and reuse `analysis.sqlite` in the `.d` f
 recalibration in `Calibrator.ami` is applied unless `ignore_calibrator_ami=True`. The raw
 FTICR transient (`fid`/`ser`) is not read.
 
+Sciex `.wiff` files are read through Sciex's Clearcore2 data-access assemblies and the
+`WiffReader.BlaisModel` wrapper (`BlaisWiff.dll`, `WiffReaderCOM.dll`), loaded with
+pythonnet. None of these are redistributed. The reader looks for them in `SCIEX_WIFF_DIR`
+(a folder), then in the private `vendor/Sciex` folder. Keep the folder on a local disk;
+.NET will not load assemblies from a network share:
+
+```powershell
+$env:SCIEX_WIFF_DIR = "C:\VendorDLLs\Sciex"
+```
+
+The `.wiff.scan` file holding the spectra must sit next to the `.wiff`. By default the first
+sample and its first full-scan (non-MRM) experiment are opened; pass `sample=` and
+`experiment=` (zero-based) to choose others. Scans are the experiment's cycles, numbered
+from 1, with retention times in minutes. Spectra are returned as Sciex's profile data.
+`.wiff2` files are not read; open the matching `.wiff`. Tested on ZenoTOF 7600 intact-mAb
+TOF-MS runs.
+
 Agilent `.d` reads spectra and chromatograms through the MassHunter Data Access SDK.
 Thermo, Waters, and Agilent readers request native base-peak chromatograms from their
 vendor APIs. Open formats and readers without a native BPC calculate the maximum

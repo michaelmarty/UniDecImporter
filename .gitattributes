@@ -12,3 +12,5 @@ TestData/**/*.ind -diff -merge -text
 TestData/**/*.txt -diff -merge -text
 TestData/**/*.csv -diff -merge -text
 TestData/**/analysis.* -diff -merge -text
+TestData/**/*.wiff -diff -merge -text
+TestData/**/*.scan -diff -merge -text

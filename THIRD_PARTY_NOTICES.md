@@ -10,6 +10,19 @@ MassIVE datasets MSV000102755, MSV000101488 and MSV000097430, released under CC0
 Universal. Sources are listed in
 `TestData/Bruker/README.md`. Test data are not included in distributions.
 
+## Sciex test data
+
+`TestData/Sciex` holds one `.wiff`/`.wiff.scan` pair from the public PRIDE dataset
+PXD054948 (Low, Bi et al., Anal. Chem. 2025, doi:10.1021/acs.analchem.4c06350), released
+under CC0. Sources are listed in `TestData/Sciex/README.md`. Test data are not included in
+distributions.
+
+## Sciex data-access assemblies (optional, not bundled)
+
+Sciex `.wiff` data are read with Sciex's proprietary Clearcore2 assemblies and the
+BlaisWiff/WiffReaderCOM wrapper, loaded at run time from a user-supplied folder. They are
+not bundled and remain governed by Sciex's license.
+
 ## Bruker baf2sql (optional, not bundled)
 
 Bruker BAF data are read with Bruker's proprietary baf2sql library (`baf2sql_c.dll` /
