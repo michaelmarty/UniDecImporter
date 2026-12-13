@@ -5,9 +5,16 @@ The BSD license does not apply to the bundled Thermo assemblies.
 
 ## Bruker test data
 
-`TestData/Bruker` holds `analysis.*` files from the public MassIVE datasets MSV000102755
-and MSV000101488, released under CC0 1.0 Universal. Sources are listed in
+`TestData/Bruker` holds `analysis.*` files (and one `Calibrator.ami`) from the public
+MassIVE datasets MSV000102755, MSV000101488 and MSV000097430, released under CC0 1.0
+Universal. Sources are listed in
 `TestData/Bruker/README.md`. Test data are not included in distributions.
+
+## Bruker baf2sql (optional, not bundled)
+
+Bruker BAF data are read with Bruker's proprietary baf2sql library (`baf2sql_c.dll` /
+`libbaf2sql_c.so`), loaded at run time from a user-supplied location. It is not bundled
+and remains governed by Bruker's license.
 
 ## tdfpy (optional)
 

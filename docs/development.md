@@ -20,7 +20,8 @@ The tests are grouped as follows:
 - open-format tests run on x86-64 and ARM64, including native Linux and Windows ARM64
   runners;
 - `vendor` tests require Windows x86-64; Waters and Agilent also require a locally
-  licensed SDK.
+  licensed SDK, and the Bruker BAF tests need Bruker's baf2sql library (for example from a
+  ProteoWizard installation, or set `BAF2SQL_DLL`).
 
 Build strict documentation with:
 

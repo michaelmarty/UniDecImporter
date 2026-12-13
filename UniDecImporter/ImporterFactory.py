@@ -60,7 +60,7 @@ class ImporterFactory:
         ----------
         file_path : str or os.PathLike
             Mass-spectrometry file, or a Waters ``.raw``, Agilent ``.d``, or Bruker
-            timsTOF ``.d`` (TSF or TIMS/TDF) directory.
+            timsTOF ``.d`` (TSF or TIMS/TDF) or BAF ``.d`` directory.
         **kwargs
             Options forwarded to the selected reader.
 
@@ -113,10 +113,14 @@ class ImporterFactory:
                 except ImportError as error:
                     raise VendorReaderUnavailableError(str(error)) from error
             if bruker_kind == "baf":
-                raise UnsupportedFormatError(
-                    "Bruker BAF data (analysis.baf) are not supported; convert to mzML "
-                    f"(for example with ProteoWizard msconvert): {file_path}"
-                )
+                from .Bruker.BrukerBAF import Baf2SqlUnavailableError, BrukerBAFImporter
+
+                try:
+                    return BrukerBAFImporter(str(path), **kwargs)
+                except Baf2SqlUnavailableError as error:
+                    raise VendorReaderUnavailableError(
+                        f"The Bruker BAF reader could not load baf2sql: {error}"
+                    ) from error
             if not _is_windows_x64():
                 raise _vendor_platform_error("Agilent")
             try:

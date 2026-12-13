@@ -88,6 +88,11 @@ accept:
 | Bruker TSF (`analysis.tsf`) | `spectrum_type` | `"profile"` | `"profile"` returns profile spectra (falls back to line spectra when the file has none); `"line"` returns Bruker's centroided line spectra. |
 | Bruker TSF | `ms_level` | `None` | `1` or `2` keeps only frames of that MS level; `None` keeps every frame. |
 | Bruker TIMS (`analysis.tdf`) | `ms_level` | `1` | MS1 frames only by default; `2` for PASEF/diaPASEF MS/MS frames, `None` for every frame. |
+| Bruker BAF (`analysis.baf`) | `spectrum_type` | `"profile"` | `"profile"` returns Bruker's profile spectra (for FTICR, the Fourier-transformed spectrum); `"line"` returns Bruker's peak lists. |
+| Bruker BAF | `ms_level` | `None` | `1` or `2` keeps only spectra of that MS level; `None` keeps every spectrum. |
+| Bruker BAF | `cache` | `"temp"` | `"temp"` builds baf2sql's SQLite cache in a temporary copy so nothing is written into the `.d` folder; `"inplace"` builds and reuses `analysis.sqlite` in the `.d` folder. |
+| Bruker BAF | `ignore_calibrator_ami` | `False` | `True` ignores a recalibration stored in `Calibrator.ami`. |
+| Bruker BAF | `library_path` | `None` | Explicit path to Bruker's baf2sql library. |
 
 Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
 sum each frame over mobility for ordinary spectra, and report intensities normalised to a

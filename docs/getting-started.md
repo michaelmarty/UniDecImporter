@@ -8,7 +8,9 @@ python -m pip install UniDecImporter
 
 Some readers need optional dependencies. `UniDecImporter[bruker]` adds Bruker timsTOF
 support on every platform (TIMS data need Python 3.12+), and `UniDecImporter[vendor]`
-adds the Windows x86-64 bridge for Thermo and Agilent; see [Formats and platforms](formats.md).
+adds the Windows x86-64 bridge for Thermo and Agilent. Bruker BAF data (solariX FTICR and
+older Bruker TOF) need Bruker's baf2sql library, which ships with ProteoWizard; see
+[Formats and platforms](formats.md).
 
 The factory accepts strings and path-like objects:
 

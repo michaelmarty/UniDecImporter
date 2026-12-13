@@ -7,7 +7,7 @@ import pytest
 
 from UniDecImporter import get_importer
 from UniDecImporter.Bruker.Bruker import BrukerTSFImporter, MzCalibration, bruker_data_kind
-from UniDecImporter.ImporterFactory import UnsupportedFormatError, VendorReaderUnavailableError
+from UniDecImporter.ImporterFactory import VendorReaderUnavailableError
 
 factory_module = importlib.import_module("UniDecImporter.ImporterFactory")
 bruker_module = importlib.import_module("UniDecImporter.Bruker.Bruker")
@@ -219,11 +219,12 @@ def test_reader_does_not_write_into_data_folder(tsf_dir):
     assert sorted(p.name for p in tsf_dir.iterdir()) == before
 
 
-def test_baf_is_explicitly_unsupported(tmp_path):
+def test_baf_without_baf2sql_reports_missing_library(tmp_path, monkeypatch):
     path = tmp_path / "sample.d"
     path.mkdir()
     (path / "analysis.baf").write_bytes(b"")
-    with pytest.raises(UnsupportedFormatError, match="BAF"):
+    monkeypatch.setenv("BAF2SQL_DLL", str(tmp_path / "missing" / "baf2sql_c.dll"))
+    with pytest.raises(VendorReaderUnavailableError, match="baf2sql"):
         get_importer(path)
 
 

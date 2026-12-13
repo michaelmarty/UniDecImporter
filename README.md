@@ -35,6 +35,11 @@ zstd decoder for TSF data (built in from Python 3.14) and, on Python 3.12+, the
 python -m pip install "UniDecImporter[bruker]"
 ```
 
+Bruker BAF `.d` folders (`analysis.baf`, written by solariX/scimaX/apex FTICR and older
+maXis, impact, micrOTOF and amaZon instruments) are read through Bruker's proprietary
+`baf2sql` library, which is not redistributed. Install ProteoWizard (which ships
+`baf2sql_c.dll`) or set `BAF2SQL_DLL` to the library or its folder.
+
 Python 3.10–3.13 is supported on Windows, macOS, and Linux. Open formats are tested on
 x86-64 and ARM64 across these operating systems. The package includes Windows-only
 Thermo .NET assemblies as data files, but importing and using open-format readers does
@@ -64,6 +69,7 @@ not load them.
 | Agilent `.d` | LC-MS, MS/MS | Windows x86-64 only | Agilent MassHunter Data Access SDK + pythonnet |
 | Bruker timsTOF `.d` (TSF, no TIMS) | LC-MS, profile and line spectra | Windows, macOS, Linux | Python sqlite3 + zstandard (`[bruker]` extra; stdlib on Python 3.14+) |
 | Bruker timsTOF `.d` (TDF, TIMS) | LC-MS, IM-MS | Windows, macOS (ARM64), Linux; Python 3.12+ | tdfpy (`[bruker]` extra) |
+| Bruker BAF `.d` (solariX/scimaX FTICR, maXis, impact, ...) | LC-MS, MS/MS, profile and line spectra | Windows x86-64 (Linux `libbaf2sql_c.so` untested) | Bruker baf2sql library (not bundled; ships with ProteoWizard) |
 
 NPZ single-scan files must contain an array named `data`. Numeric arrays load without
 pickle support. Legacy CD-MS files with object-backed `data` arrays are also supported,
@@ -74,8 +80,11 @@ The four Thermo RawFileReader assemblies are bundled under their separate propri
 terms. Waters and Agilent SDK licenses do not permit this project to redistribute those
 binaries, so users must obtain them separately. Set `THERMO_RAW_FILE_READER_DIR` to
 override the bundled Thermo assembly directory, `MASSLYNX_RAW_DLL` to a licensed Waters
-DLL, or `AGILENT_DA_SDK_DIR` to a licensed Agilent Data Access assembly directory. When unset, the Waters and Agilent readers look in the git-ignored
-`vendor\Waters` and `vendor\Agilent` folders of a source checkout first.
+DLL, `AGILENT_DA_SDK_DIR` to a licensed Agilent Data Access assembly directory, or
+`BAF2SQL_DLL` to Bruker's baf2sql library (or its folder). When unset, the Waters, Agilent
+and Bruker BAF readers look in the git-ignored `vendor\Waters`, `vendor\Agilent` and
+`vendor\Bruker` folders of a source checkout first; the BAF reader then tries a
+ProteoWizard installation.
 Unsupported platforms and missing runtimes raise `VendorReaderUnavailableError` with an
 actionable message.
 
@@ -159,6 +168,11 @@ accept:
 | Bruker TSF (`analysis.tsf`) | `spectrum_type` | `"profile"` | `"profile"` returns profile spectra (falls back to line spectra when the file has none); `"line"` returns Bruker's centroided line spectra. |
 | Bruker TSF | `ms_level` | `None` | `1` or `2` keeps only frames of that MS level; `None` keeps every frame. |
 | Bruker TIMS (`analysis.tdf`) | `ms_level` | `1` | MS1 frames only by default; `2` for PASEF/diaPASEF MS/MS frames, `None` for every frame. |
+| Bruker BAF (`analysis.baf`) | `spectrum_type` | `"profile"` | `"profile"` returns Bruker's profile spectra (for FTICR, the Fourier-transformed spectrum); `"line"` returns Bruker's peak lists. |
+| Bruker BAF | `ms_level` | `None` | `1` or `2` keeps only spectra of that MS level; `None` keeps every spectrum. |
+| Bruker BAF | `cache` | `"temp"` | `"temp"` builds baf2sql's SQLite cache in a temporary copy so nothing is written into the `.d` folder; `"inplace"` builds and reuses `analysis.sqlite` in the `.d` folder. |
+| Bruker BAF | `ignore_calibrator_ami` | `False` | `True` ignores a recalibration stored in `Calibrator.ami`. |
+| Bruker BAF | `library_path` | `None` | Explicit path to Bruker's baf2sql library. |
 
 Bruker TIMS readers return 1/K0 (V·s/cm²) in the drift column of ion-mobility arrays,
 sum each frame over mobility for ordinary spectra, and report intensities normalised to a
@@ -221,6 +235,19 @@ See the [documentation](https://michaelmarty.github.io/UniDecImporter/),
 for full details.
 
 ## Change Log
+
+### Version 1.2.0
+
+Added a Bruker BAF reader (`analysis.baf`), so solariX, scimaX and apex FTICR data, as well
+as older maXis, impact, micrOTOF and amaZon data, open with `get_importer`.
+- Reads through Bruker's `baf2sql` library with `ctypes`. The library is not bundled; it is
+  found through `BAF2SQL_DLL`, the private `vendor/Bruker` folder, or a ProteoWizard
+  installation. A missing library raises `VendorReaderUnavailableError`.
+- Profile spectra by default or Bruker's peak lists with `spectrum_type="line"`; `ms_level`
+  filtering; TIC, BPC and EIC; precursor m/z of MS/MS spectra via `get_precursor_mz`.
+- baf2sql's SQLite cache is built in a temporary copy by default, so nothing is written into
+  the data folder (`cache="inplace"` keeps it in the `.d` folder).
+- Tested on a native solariX XR FTICR spectrum from public CC0 MassIVE dataset MSV000097430.
 
 ### Version 1.1.0
 

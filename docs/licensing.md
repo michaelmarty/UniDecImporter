@@ -14,6 +14,10 @@ written consent. The authoritative license is packaged as
 Waters and Agilent binaries remain excluded. Users must obtain them from their vendors
 and comply with their licenses.
 
+Bruker BAF data are read through Bruker's proprietary baf2sql library, which this project
+does not redistribute. Users obtain it from Bruker or with ProteoWizard and comply with its
+license.
+
 Bruker timsTOF data are read without any Bruker software. TIMS (TDF) support uses the
 MIT-licensed [tdfpy](https://pypi.org/project/tdfpy/) package, which is installed
 separately through the `bruker` extra and is not bundled. The Bruker files in the

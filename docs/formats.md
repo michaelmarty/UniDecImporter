@@ -29,8 +29,7 @@
   are normalised to a 100 ms accumulation, as in Bruker software. Only MS1 frames are
   exposed by default; pass `ms_level=None` for every frame or `ms_level=2` for MS/MS,
   whose isolation window `get_isolation_mz_width` reports.
-- Bruker BAF data (`analysis.baf`) raise `UnsupportedFormatError`. Agilent `.d` folders,
-  which have no `analysis.*` file, still use the Agilent reader.
+- Agilent `.d` folders, which have no `analysis.*` file, still use the Agilent reader.
 
 These readers are tested on Windows, macOS, and Linux. Continuous integration covers
 x86-64 and ARM64: both architectures on macOS, plus native ARM64 jobs on Linux and
@@ -56,6 +55,24 @@ Thermo and Agilent also require `pythonnet`; install it with
 `python -m pip install "UniDecImporter[vendor]"` on Windows AMD64.
 Waters companion DLLs should be placed beside `MassLynxRaw.dll` or otherwise be visible
 to the Windows loader.
+
+Bruker BAF `.d` folders (`analysis.baf`: solariX, scimaX and apex FTICR, and older maXis,
+impact, micrOTOF and amaZon data) are read through Bruker's `baf2sql` library, which is not
+redistributed. The reader looks for it in `BAF2SQL_DLL` (the library or its folder), then in
+the private `vendor/Bruker` folder, then in a ProteoWizard installation, which ships
+`baf2sql_c.dll`:
+
+```powershell
+$env:BAF2SQL_DLL = "C:\Program Files\ProteoWizard\ProteoWizard 3.0.x\baf2sql_c.dll"
+```
+
+Profile spectra (for FTICR, Bruker's Fourier-transformed spectrum) are returned by default;
+pass `spectrum_type="line"` for Bruker's peak list, and `ms_level=1` or `ms_level=2` to keep
+only those spectra. baf2sql builds an SQLite cache beside `analysis.baf`; by default the
+reader copies the BAF files to a temporary folder first so nothing is written into the data
+folder (pass `cache="inplace"` to keep and reuse `analysis.sqlite` in the `.d` folder). Any
+recalibration in `Calibrator.ami` is applied unless `ignore_calibrator_ami=True`. The raw
+FTICR transient (`fid`/`ser`) is not read.
 
 Agilent `.d` reads spectra and chromatograms through the MassHunter Data Access SDK.
 Thermo, Waters, and Agilent readers request native base-peak chromatograms from their
